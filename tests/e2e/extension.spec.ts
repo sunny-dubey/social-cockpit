@@ -297,6 +297,10 @@ test('dragging a slider sets the range and updates the feed', async () => {
   await x.evaluate(() => ((window as any).before = true));
   await panel.bringToFront();
   await panel.setViewportSize({ width: 360, height: 640 });
+  // The charts go away once the panel is in front, which moves the sliders. Fonts can also push them off screen.
+  await expect(panel.getByText('Open Twitter in this window to start')).toBeVisible();
+  await expect(panel.locator('.spread')).toHaveCount(0);
+  await panel.getByLabel('Followers, upper end').scrollIntoViewIfNeeded();
   const upper = (await panel.getByLabel('Followers, upper end').boundingBox())!;
   const y = upper.y + upper.height / 2;
   const at = (count: number) => upper.x + 11 + (upper.width - 22) * (Math.log10(count / 10) / 5);

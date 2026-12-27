@@ -1,6 +1,6 @@
 {
   "name": "social-cockpit",
-  "version": "0.20.2",
+  "version": "0.20.3",
   "description": "A browser-only control panel for Twitter (X). Filter your feed by followers, following and likes, and hide ads.",
   "private": true,
   "type": "module",

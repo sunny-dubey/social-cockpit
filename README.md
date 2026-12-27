@@ -46,13 +46,17 @@ To update, run `git pull`, `npm install` and `npm run build`, then press the rel
 
 The app shows X with the same filters and panel. It is an early version for Android 8 or later, and is not on Google Play.
 
-To build it you also need Java 17 or later, Gradle 9 and the Android SDK:
+Download the `.apk` file from the [latest release](https://github.com/sunny-dubey/social-cockpit/releases/latest) on your phone and open it. Android asks you to allow installs from your browser the first time.
+
+If you installed a version you built before 0.20.2 was released, uninstall it first, as the signing key has changed.
+
+To build it yourself you also need Java 17 or later, Gradle 9 and the Android SDK:
 
 ```bash
 npm run android:release
 ```
 
-The app is then in `android/app/build/outputs/apk/release/`. It is signed with your computer's debug key, which is fine for your own phone but not for publishing.
+The app is then in `android/app/build/outputs/apk/release/`. Without the project's signing key it uses your computer's debug key, so it can't update a downloaded copy, or be updated by one.
 
 - Log in with your X username and password. Google doesn't allow its sign-in in apps like this.
 - The round bird button opens the filters.
@@ -74,7 +78,7 @@ Strict filters can hide nearly everything. Social Cockpit then keeps looking whi
 - Likes and followers are read when a post loads, so posts don't come and go while you read. Refresh for new numbers.
 - A minimum number of likes also hides new posts that haven't had time to collect any.
 - If X leaves out a number that one of your filters needs, that post is hidden.
-- **Ad-free** relies on how X marks ads in its data. It passes tests on sample data, but hasn't been confirmed on a real ad yet.
+- **Ad-free** relies on how X marks ads in its data. X's own code used the same mark in December 2026, and it passes tests on sample data, but it hasn't been seen hiding a real ad yet.
 - X can change its site at any time. If the numbers can't be read, posts stay visible and the panel shows a warning.
 - After you update the extension, open X feeds refresh by themselves. An unsent post is never lost: the refresh waits for it.
 - It never likes, follows or posts. X's own page makes every request, but may load more often than usual while it looks for posts.
@@ -114,4 +118,6 @@ To work on it, use a virtual phone named `social-cockpit` or a real one connecte
 
 ### Release
 
-Push a tag such as `v0.1.0`. GitHub Actions builds the Chrome zip and attaches it to a release.
+Set the version in `package.json`, then push a tag that matches it, such as `v0.20.2`. GitHub Actions runs the tests, builds the Chrome zip and the signed Android app, and attaches both to a release.
+
+The Android signing key is kept outside the project, in `~/.android/social-cockpit/`, and in the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`. Back that folder up: without the key, nobody can update an app they already installed.

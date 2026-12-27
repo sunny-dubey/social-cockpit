@@ -1,0 +1,12 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="clouds">#8CCBF7</color>
+    <color name="background">#FFFFFF</color>
+    <color name="words">#0F1419</color>
+    <color name="shape">#E4E9EC</color>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#1D9BF0</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#075A9E</item>
+    </style>
+</resources>

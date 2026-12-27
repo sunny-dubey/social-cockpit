@@ -67,6 +67,8 @@ test.beforeEach(async () => {
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   panel = await context.newPage();
   await panel.goto(`chrome-extension://${new URL(worker.url()).host}/sidepanel.html`);
+  // Most tests use this range. A new install starts without one.
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: 300, maxFollowers: 200_000 } }));
   x = await context.newPage();
   await x.goto('https://x.com/home');
   await expect(x.locator('#p101')).toBeVisible();
@@ -81,6 +83,21 @@ const fill = async (label: string, value: string) => {
   await panel.getByLabel(label).fill(value);
   await panel.getByLabel(label).blur();
 };
+
+test('a new install shows everything except ads, until you turn on a filter', async () => {
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.clear());
+  await panel.reload();
+  await x.reload();
+  await visible([101, 102, 103, 104, 105, 107], [106]);
+  await expect(panel.getByRole('heading', { level: 1 })).toHaveText('Showing everyone.');
+  for (const name of ['followers', 'following', 'likes']) await expect(panel.getByRole('switch', { name: `Filter by ${name}` })).not.toBeChecked();
+  await expect(panel.getByRole('switch', { name: 'Hide ads' })).toBeChecked();
+  // Turning a filter on changes nothing until it has a number.
+  await panel.getByRole('switch', { name: 'Filter by followers' }).check();
+  await visible([101, 102, 103], [106]);
+  await fill('Maximum followers', '100');
+  await visible([102, 104], [101, 103, 105, 106]);
+});
 
 test('applies the range to For You and Following, but not Lists', async () => {
   await visible([101, 105], [102, 103, 104]);
@@ -108,7 +125,7 @@ test('updates without reloading, all posts at once, and keeps your place and dra
     w.moments = [];
     new MutationObserver((all) => w.moments.push(all.length)).observe(document.querySelector('#list')!, { subtree: true, attributeFilter: ['data-social-cockpit-hidden'] });
     w.messages = [];
-    const box = document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('div')!;
+    const box = document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('.box') as HTMLElement;
     new MutationObserver(() => w.messages.push([box.hidden, box.querySelector('span')!.textContent, document.documentElement.hasAttribute('data-social-cockpit-busy')]))
       .observe(box, { attributes: true, attributeFilter: ['hidden'] });
   });
@@ -120,7 +137,7 @@ test('updates without reloading, all posts at once, and keeps your place and dra
   await visible([102, 104], [101, 103, 105]);
   const seen = await x.evaluate(() => ({ before: (window as any).before, moments: (window as any).moments, messages: (window as any).messages, top: scrollY }) as any);
   expect(seen.moments).toHaveLength(1);
-  expect(seen.messages[0]).toEqual([false, 'Updating your feed…', true]);
+  expect(seen.messages[0]).toEqual([false, 'Updating…', true]);
   expect(seen.messages.at(-1)[0]).toBe(true);
   await expect(x.locator('html')).not.toHaveAttribute('data-social-cockpit-busy');
   expect([seen.before, seen.top]).toEqual([true, 40]);
@@ -226,7 +243,7 @@ test('holds the post you are reading in place when posts above it change', async
 
 test('does not flash the looking message when a fitting post follows soon', async () => {
   await x.evaluate(() => {
-    const box = document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('div')!;
+    const box = document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('.box') as HTMLElement;
     (window as any).shown = 0;
     new MutationObserver(() => box.hidden || (window as any).shown++).observe(box, { attributes: true, attributeFilter: ['hidden'] });
   });
@@ -241,10 +258,24 @@ test('does not flash the looking message when a fitting post follows soon', asyn
   expect(await x.evaluate(() => (window as any).shown)).toBe(0);
 });
 
+test('says which filter is in the way when nothing fits', async () => {
+  flood = Array.from({ length: 60 }, (_, i) => ({ id: String(1000 + i), handle: `t${i}`, text: 'x', followers: 900, following: 1, likes: 3 }));
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { maxFollowers: 10 } }));
+  await visible([], [101, 105]);
+  await x.evaluate((u) => (window as any).load(u), `${url}?page=2`);
+  const message = x.getByText('None of 67 posts fit. Try a higher followers maximum.');
+  await expect(message).toBeVisible();
+  await x.waitForTimeout(3_000);
+  await expect(message).toBeVisible(); // it stays, unlike the looking message
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { articlesOnly: true, minFollowers: null, maxFollowers: null } }));
+  await visible([107], [1000]);
+  await expect(x.getByText(/posts fit\./)).toBeHidden();
+});
+
 test('says it is looking when many posts in a row do not fit, then goes quiet', async () => {
   flood = Array.from({ length: 40 }, (_, i) => ({ id: String(1000 + i), handle: `t${i}`, text: 'x', followers: 1, following: 1 }));
   await x.evaluate((u) => (window as any).load(u), `${url}?page=2`);
-  const message = x.getByText('Looking for posts that fit… 2 found, 47 checked');
+  const message = x.getByText('Looking…');
   await expect(message).toBeVisible();
   await expect(x.getByRole('button', { name: 'Look for more' })).toBeHidden();
   await expect(message).toBeHidden({ timeout: 6_000 });
@@ -363,7 +394,7 @@ test('panel accepts short numbers, ignores nonsense, and says what is shown', as
   await fill('Maximum followers', 'abc');
   await expect(panel.getByLabel('Maximum followers')).toHaveValue('1,000');
   await x.bringToFront();
-  await expect(panel.getByText(/posts shown on For You/)).toBeVisible();
+  await expect(panel.locator('.live')).toHaveText('For You');
   for (const colorScheme of ['dark', 'light'] as const) {
     await panel.emulateMedia({ colorScheme });
     await panel.screenshot({ path: `test-results/panel-${colorScheme}.png` });
@@ -374,9 +405,7 @@ test('dragging a slider sets the range and updates the feed', async () => {
   await x.evaluate(() => ((window as any).before = true));
   await panel.bringToFront();
   await panel.setViewportSize({ width: 360, height: 640 });
-  // The charts go away once the panel is in front, which moves the sliders. Fonts can also push them off screen.
-  await expect(panel.getByText('Open Twitter in this window to start')).toBeVisible();
-  await expect(panel.locator('.spread')).toHaveCount(0);
+  await expect(panel.locator('.live')).toHaveText('Open Twitter');
   await panel.getByLabel('Followers, upper end').scrollIntoViewIfNeeded();
   const upper = (await panel.getByLabel('Followers, upper end').boundingBox())!;
   const y = upper.y + upper.height / 2;
@@ -409,15 +438,15 @@ for (const layout of ['', '?layout=new'])
     await visible([101], [102, 105, 106]);
   });
 
-test('counts posts on the open feed', async () => {
+test('names the open feed', async () => {
   await x.bringToFront();
-  await expect(panel.getByText('2 of 7 posts shown on For You')).toBeVisible();
+  await expect(panel.locator('.live')).toHaveText('For You');
   await x.locator('#following').click();
-  await expect(panel.getByText('2 of 7 posts shown on Following')).toBeVisible();
+  await expect(panel.locator('.live')).toHaveText('Following');
   await x.locator('#list1').click();
-  await expect(panel.getByText('This page is not filtered')).toBeVisible();
+  await expect(panel.locator('.live')).toHaveText('Not filtered');
   await panel.bringToFront();
-  await expect(panel.getByText('Open Twitter in this window to start')).toBeVisible();
+  await expect(panel.locator('.live')).toHaveText('Open Twitter');
 });
 
 test('filters can be used on their own, and keep their numbers when off', async () => {
@@ -430,7 +459,7 @@ test('filters can be used on their own, and keep their numbers when off', async 
   await expect(panel.getByLabel('Minimum followers')).toHaveCount(0);
   await panel.setViewportSize({ width: 360, height: 800 });
   await x.bringToFront();
-  await expect(panel.getByText(/posts shown on For You/)).toBeVisible();
+  await expect(panel.locator('.live')).toHaveText('For You');
   await panel.emulateMedia({ colorScheme: 'dark' });
   await panel.screenshot({ path: 'test-results/panel-one-filter.png' });
   await panel.getByRole('switch', { name: 'Filter by followers' }).check();
@@ -453,7 +482,7 @@ for (const layout of ['', '?layout=new'])
       await panel.setViewportSize({ width: 360, height: 640 });
       await panel.emulateMedia({ colorScheme: 'dark' });
       await x.bringToFront();
-      await expect(panel.getByText('1 of 7 posts shown on Following')).toBeVisible();
+      await expect(panel.locator('.live')).toHaveText('Following');
       await panel.screenshot({ path: 'test-results/panel-articles.png' });
     }
     await toggle.uncheck();
@@ -475,7 +504,7 @@ test('panel looks right with a busy feed', async () => {
   await expect(x.locator('#p3089')).toBeAttached();
   await x.bringToFront();
   await panel.setViewportSize({ width: 360, height: 960 });
-  await expect(panel.getByText(/of 97 posts shown on For You/)).toBeVisible();
+  await expect(panel.locator('.live')).toHaveText('For You');
   await expect(panel.locator('.bird')).toHaveCount(48);
   for (const colorScheme of ['dark', 'light'] as const) {
     await panel.emulateMedia({ colorScheme });
@@ -494,7 +523,7 @@ test('panel looks right with a busy feed', async () => {
   await panel.getByRole('button', { name: 'Links' }).click();
   await expect(x.locator('#p103')).toBeVisible();
   await x.evaluate(() => (window as any).load('/i/api/graphql/abc/HomeTimeline?page=2'));
-  await expect(panel.getByText('97 of 97 posts shown on For You')).toBeVisible();
+  await expect(panel.locator('.live')).toHaveText('For You');
   await panel.emulateMedia({ colorScheme: 'dark' });
   await panel.setViewportSize({ width: 360, height: 700 });
   await panel.waitForTimeout(500);
@@ -572,4 +601,116 @@ test('checks again when X reuses a box for another post', async () => {
   await visible([], [105]);
   await reuse('goodfit', 101);
   await visible([105], []);
+});
+
+// X's rebuilt list, with its rules as seen on x.com in December 2026: it places rows by measured height, ignores a row
+// with content but no height, and loads more only when the end comes near or posts were added, never while loading.
+const endless = `<!doctype html><title>mock</title><style>body{margin:0}</style>
+<div role="tablist"><button role="tab" aria-selected="true">For you</button><button role="tab" aria-selected="false">Following</button></div>
+<main style="width:600px"><div id="wait" role="status"><div class="motion-safe:x-skeleton-shimmer" style="height:600px;background:#888"></div></div>
+<ul id="list" style="position:relative;margin:0;padding:0;list-style:none"></ul></main>
+<script>
+const sizes=new Map();let near=false,count=0,busy=false;window.pages=0;
+const check=()=>{let y=0;for(const li of list.children){li.style.transform='translateY('+y+'px)';y+=sizes.get(li)??300}
+list.style.height=y+'px';const now=document.documentElement.scrollHeight-scrollY-innerHeight<=innerHeight*1.75;
+const ask=now&&(!near||count!==list.children.length);near=now;count=list.children.length;if(ask)load()};
+const seen=new ResizeObserver(es=>{for(const {target:li} of es)if(li.offsetHeight>0||li.offsetWidth>0&&li.childElementCount===0)sizes.set(li,li.offsetHeight);check()});
+const load=async()=>{if(busy)return;busy=true;const j=await(await fetch('/graphql/abc/HomeTimeline?endless='+window.pages++)).json();
+document.getElementById('wait')?.remove();
+for(const {tweet_results:{result:t}} of j.data.posts){const h=t.core.user_results.result.core.screen_name,li=document.createElement('li');li.id='p'+t.rest_id;li.style.cssText='position:absolute;top:0;width:100%';
+li.innerHTML='<article role="none"><div role="article" data-href="/'+h+'/status/'+t.rest_id+'" style="height:150px"><a href="/'+h+'">'+h+'</a></div></article>';list.append(li);seen.observe(li)}
+check();setTimeout(()=>{busy=false},300)};
+addEventListener('scroll',check);load();
+</script>`;
+const openEndless = async (pages: number, held?: Promise<void>, size = 20) => {
+  await context.route(/x\.com\/(home\?endless|graphql\/.*endless=)/, async (route) => {
+    const page = Number(route.request().url().match(/endless=(\d+)/)?.[1] ?? -1);
+    if (page < 0) return route.fulfill({ contentType: 'text/html', body: endless });
+    await held;
+    // One post in twenty fits, and it comes last.
+    return route.fulfill({ json: newTimeline(page >= pages ? [] : Array.from({ length: size }, (_, i) => (
+      { id: `${10_000 + page * size + i}`, handle: `e${page}x${i}`, text: 'x', followers: i === size - 1 && size === 20 ? 900 : 1, following: 1 }))) });
+  });
+  await x.bringToFront();
+  await x.goto('https://x.com/home?endless');
+};
+
+test('keeps X loading when the posts that fit do not fill the screen, without a gap above them', async () => {
+  await openEndless(99);
+  // The sky fills the empty feed under the last post, and covers no post.
+  const sky = x.locator('social-cockpit-notice .sky');
+  await expect(sky).toContainText('Looking…');
+  await expect(sky.locator('.bird')).toHaveCount(20);
+  // It stays up while X is asked for more, without blinking.
+  const gone = await x.evaluate(async () => {
+    const box = document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('.box') as HTMLElement;
+    let missing = 0;
+    for (const until = performance.now() + 4_000; performance.now() < until; await new Promise(requestAnimationFrame))
+      if (box.hidden || !box.classList.contains('sky')) missing++;
+    return missing;
+  });
+  expect(gone).toBe(0);
+  for (const [name, color] of [['light', '#fff'], ['dark', '#000']] as const) {
+    await x.evaluate((c) => { document.body.style.background = c; }, color);
+    await x.waitForTimeout(600);
+    await x.screenshot({ path: `test-results/sky-${name}.png`, clip: { x: 0, y: 0, width: 620, height: 560 } });
+  }
+  await expect.poll(() => x.locator('li:not([data-social-cockpit-hidden])').count(), { timeout: 25_000 }).toBeGreaterThanOrEqual(6);
+  await expect(x.locator('[data-social-cockpit-stretch]')).toHaveCount(0);
+  await expect.poll(() => x.evaluate(() => {
+    const top = (e: Element) => e.getBoundingClientRect().top;
+    return Math.round(top(document.querySelector('li:not([data-social-cockpit-hidden])')!) - top(document.getElementById('list')!));
+  })).toBe(0);
+});
+
+test('says how it is going when X runs dry, and keeps asking', async () => {
+  test.setTimeout(60_000);
+  await openEndless(2);
+  await expect(x.getByText('Only 2 of 40 posts fit. Try a lower followers minimum.')).toBeVisible({ timeout: 28_000 });
+  await expect(x.locator('social-cockpit-notice .box')).not.toHaveClass(/still/);
+  await expect(x.getByRole('button', { name: 'Look for more' })).toBeHidden();
+  const before = await x.evaluate(() => (window as any).pages);
+  await expect.poll(() => x.evaluate(() => (window as any).pages), { timeout: 20_000 }).toBeGreaterThan(before);
+});
+
+test('goes on by itself after a pause while you wait for posts', async () => {
+  test.setTimeout(80_000);
+  await openEndless(99, undefined, 110);
+  const count = () => x.locator('li').count();
+  await expect.poll(count, { timeout: 25_000 }).toBeGreaterThan(300);
+  await x.waitForTimeout(4_000);
+  const paused = await count();
+  expect(paused).toBeLessThanOrEqual(440);
+  await expect(x.getByRole('button', { name: 'Look for more' })).toBeHidden();
+  await expect.poll(count, { timeout: 40_000 }).toBeGreaterThan(paused);
+});
+
+test('opens the new posts X holds back only while you wait for posts', async () => {
+  const hold = () => x.evaluate(() => {
+    document.querySelector('main')!.insertAdjacentHTML('afterbegin', '<button aria-keyshortcuts="." onclick="window.opened=(window.opened||0)+1;this.remove()">35 Beitraege anzeigen</button>');
+  });
+  const opened = () => x.evaluate(() => (window as any).opened ?? 0);
+  await openEndless(2);
+  await expect(x.locator('social-cockpit-notice .sky')).toBeVisible();
+  await hold();
+  await expect.poll(opened).toBe(1);
+  // With a full screen of posts, the button is yours.
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: null } }));
+  await expect(x.locator('#p10000')).toBeVisible();
+  await expect(x.locator('social-cockpit-notice .sky')).toBeHidden();
+  await hold();
+  await x.waitForTimeout(4_000);
+  expect(await opened()).toBe(1);
+});
+
+test("replaces X's grey placeholder with the sky, until posts arrive", async () => {
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  await openEndless(99, held);
+  const sky = x.locator('social-cockpit-notice .sky');
+  await expect(sky).toContainText('Loading…');
+  await expect(x.locator('#wait > *')).toHaveCSS('visibility', 'hidden');
+  await x.screenshot({ path: 'test-results/sky-loading.png' });
+  answer();
+  await expect(sky).toContainText('Looking…');
 });

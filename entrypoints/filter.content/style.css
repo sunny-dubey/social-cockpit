@@ -1,7 +1,21 @@
 [data-social-cockpit-hidden='gone'] { display: none !important; }
+/* X places the rows of its rebuilt list itself, and ignores a row that shrinks to nothing: it would leave a gap. One pixel counts. */
+li[data-social-cockpit-hidden='gone'] { display: block !important; box-sizing: border-box !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; visibility: hidden !important; }
+li[data-social-cockpit-hidden='gone'] > * { display: none !important; }
+/* Hundreds of pixels add up, so the reader makes X accept rows without any height. */
+[data-social-cockpit-flat] li[data-social-cockpit-hidden='gone'] { height: 0 !important; }
+/* For a moment, so X sees the end of its list come near again and loads more. */
+html li[data-social-cockpit-stretch][data-social-cockpit-stretch] { min-height: 400vh !important; }
 /* Keeps its height, so X does not rush to load more posts. */
 [data-social-cockpit-hidden='space'], [data-social-cockpit-hidden='space'] * { visibility: hidden !important; }
 /* While a new setting is being applied. */
 [role='article'][data-href*='/status/'], article[data-testid='tweet'] { transition: opacity 0.15s; }
 [data-social-cockpit-busy] :is([role='article'][data-href*='/status/'], article[data-testid='tweet']) { opacity: 0.35; }
 [data-social-cockpit-busy] [role='article'] [role='article'] { opacity: 1; }
+/* The sky stands in for X's grey placeholder posts. */
+[data-social-cockpit-feed] main [role='status']:has([class*='x-skeleton-shimmer']) > * { visibility: hidden; }
+/* X's loading sign becomes a bird, like the ones in the panel. */
+[data-social-cockpit-feed] section [role='status'] > svg.animate-spin { display: none; }
+[data-social-cockpit-feed] section [role='status']:has(> svg.animate-spin)::before { content: ''; width: 24px; height: 13px; scale: 1.4; background: #1d9bf0; clip-path: path('M0 5Q7-1 12 8 17-1 24 5 17 4 12 12 7 4 0 5Z'); animation: social-cockpit-fly 0.45s ease-in-out infinite alternate; }
+@keyframes social-cockpit-fly { from { transform: translateY(-3px) scaleY(1.15); } to { transform: translateY(3px) scaleY(0.45); } }
+@media (prefers-reduced-motion: reduce) { [data-social-cockpit-feed] section [role='status']::before { animation: none !important; } }

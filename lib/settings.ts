@@ -53,15 +53,15 @@ export interface Range {
 }
 
 export const DEFAULT_RANGE: Range = {
-  minFollowers: 300,
-  maxFollowers: 200_000,
+  minFollowers: null,
+  maxFollowers: null,
   minFollowing: null,
   maxFollowing: null,
   minLikes: null,
   maxLikes: null,
-  useFollowers: true,
-  useFollowing: true,
-  useLikes: true,
+  useFollowers: false,
+  useFollowing: false,
+  useLikes: false,
   showText: true,
   showMedia: true,
   showLinks: true,
@@ -197,7 +197,9 @@ export const sameRange = (a: Range, b: Range) => KEYS.every((k) => a[k] === b[k]
 function toRange(stored: unknown): Range {
   const saved = (stored ?? {}) as Partial<Range>;
   const known = KEYS.filter((k) => saved[k] !== undefined).map((k) => [k, saved[k]]);
-  return { ...DEFAULT_RANGE, ...Object.fromEntries(known) };
+  // Settings saved before each filter had its own switch were always on.
+  const older = stored ? { useFollowers: true, useFollowing: true, useLikes: true } : {};
+  return { ...DEFAULT_RANGE, ...older, ...Object.fromEntries(known) };
 }
 
 export const loadRange = async () => toRange((await browser.storage.local.get('settings')).settings);

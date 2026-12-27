@@ -1,8 +1,10 @@
+import { defineContentScript } from 'wxt/utils/define-content-script';
 import { isTimelineUrl, READER_EVENT } from '../lib/x-adapter';
 
 /**
  * Runs inside the page and copies timeline responses X already requested.
  * It never sends a request or changes a response, but X gets each timeline only once it has been read.
+ * It also lets rows the filter hides take up no space.
  */
 export default defineContentScript({
   matches: ['https://x.com/*', 'https://twitter.com/*'],
@@ -26,6 +28,18 @@ export default defineContentScript({
       } catch { /* never break the page */ }
       return (open as any).apply(this, args);
     } as typeof open;
+
+    // X ignores a list row that has no height, unless the row is empty. Report the rows the filter hides as empty.
+    try {
+      const count = Object.getOwnPropertyDescriptor(Element.prototype, 'childElementCount')!;
+      Object.defineProperty(Element.prototype, 'childElementCount', {
+        ...count,
+        get(this: Element) {
+          return this.localName === 'li' && this.getAttribute('data-social-cockpit-hidden') === 'gone' ? 0 : count.get!.call(this);
+        },
+      });
+      document.documentElement.setAttribute('data-social-cockpit-flat', '');
+    } catch { /* never break the page: hidden rows stay one pixel high */ }
 
     const originalFetch = window.fetch;
     window.fetch = async function (this: unknown, ...args: Parameters<typeof fetch>) {

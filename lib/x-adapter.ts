@@ -156,13 +156,28 @@ export function findPosts(doc: Document): ShownPost[] {
   return found;
 }
 
+/** The grey shapes X shows until the first posts arrive. */
+export const findPlaceholder = (doc: Document) =>
+  doc.querySelector('main [role="status"] [class*="x-skeleton-shimmer"]')?.closest('[role="status"]') ?? null;
+
+/** X's "Show 35 posts" button, which holds back new posts until you press it. Found by its shortcut, so any language works. */
+export const findNewPosts = (doc: Document) =>
+  [...doc.querySelectorAll<HTMLElement>('main button[aria-keyshortcuts="."]')].find((b) => !b.closest('article, [role="dialog"]')) ?? null;
+
 /** Your own handle, so your own posts are never hidden. */
 export const readMe = (doc: Document) =>
   handleFrom(
     doc
       .querySelector('a[data-testid="AppTabBar_Profile_Link"], nav a[aria-label="Profile"][href]')
       ?.getAttribute('href'),
-  ) || undefined;
+  ) ||
+  // On a phone the profile link is in a closed menu, but the menu's button carries your handle.
+  doc
+    .querySelector('[data-testid="DashButton_ProfileIcon_Link"] [data-testid^="UserAvatar-Container-"]')
+    ?.getAttribute('data-testid')!
+    .slice('UserAvatar-Container-'.length)
+    .toLowerCase() ||
+  undefined;
 
 function feedTabs(doc: Document): HTMLElement[] {
   const bar = doc.querySelector('[data-testid="primaryColumn"] [role="tablist"]') ?? doc.querySelector('[role="tablist"]');

@@ -2,11 +2,13 @@ import './style.css';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { nudge, spread, STEPS, toCount, toPosition, type End, type Scale } from '../../lib/scale';
+import { nudge, STEPS, toCount, toPosition, type End, type Scale } from '../../lib/scale';
 import {
-  COUNT_REQUEST, describeRange, loadRange, onRange, parseCount, saveRange, TYPE_NAMES, typesOf, type LiveCount, type Range,
+  COUNT_REQUEST, describeRange, loadRange, onRange, parseCount, saveRange, TYPE_NAMES, type LiveCount, type Range,
 } from '../../lib/settings';
 
+// Set when building the Android app, which shows this panel as a sheet over the feed.
+const PHONE = !!import.meta.env.PHONE;
 const SAVE_DELAY_MS = 1_000;
 const format = (n: number | null) => (n === null ? '' : n.toLocaleString('en-US'));
 
@@ -42,26 +44,10 @@ function CountField(p: { label: string; value: number | null; onSave: (v: number
 }
 
 const KINDS = [
-  { kind: 'Followers', scale: { bottom: 10, top: 1e6 }, marks: { 100: '100', 1e3: '1K', 1e4: '10K', 1e5: '100K' } },
-  { kind: 'Following', scale: { bottom: 10, top: 1e5 }, marks: { 100: '100', 1e3: '1K', 1e4: '10K' } },
-  { kind: 'Likes', scale: { bottom: 1, top: 1e5 }, marks: { 10: '10', 100: '100', 1e3: '1K', 1e4: '10K' } },
+  { kind: 'Followers', scale: { bottom: 10, top: 1e6 } },
+  { kind: 'Following', scale: { bottom: 10, top: 1e5 } },
+  { kind: 'Likes', scale: { bottom: 1, top: 1e5 } },
 ] as const;
-
-const NOTES = {
-  Followers: 'How many people follow them',
-  Following: 'How many people they follow',
-  Likes: 'How many likes a post has',
-};
-
-function Marks({ marks, scale }: { marks: Record<string, string>; scale: Scale }) {
-  return (
-    <div class="marks" aria-hidden="true">
-      {Object.entries(marks).map(([n, text]) => (
-        <span key={n} style={{ '--at': toPosition(Number(n), scale) / STEPS }}>{text}</span>
-      ))}
-    </div>
-  );
-}
 
 /** Asks the X page in front of you how many posts it is showing. */
 function useLiveCount(): LiveCount | null {
@@ -104,20 +90,14 @@ function Sky({ live }: { live: LiveCount | null }) {
           const n = first + i + 1;
           const size = 0.55 + part(n * 0.414) * 0.6;
           return (
-            <g key={n} transform={`translate(${16 + part(n * 0.618) * 328} ${84 + part(n * 0.7549) * 88}) scale(${size})`}>
+            <g key={n} transform={`translate(${16 + part(n * 0.618) * 328} ${PHONE ? 122 + part(n * 0.7549) * 50 : 84 + part(n * 0.7549) * 88}) scale(${size})`}>
               <path d={BIRD} class={shown ? 'bird' : 'bird away'} style={{ animationDelay: `${-part(n * 0.37) * 3}s` }} />
             </g>
           );
         })}
         <g class="near"><circle cx="6" cy="232" r="42" /><circle cx="72" cy="238" r="44" /><circle cx="142" cy="236" r="38" /><circle cx="214" cy="240" r="46" /><circle cx="292" cy="236" r="42" /><circle cx="356" cy="234" r="44" /></g>
       </svg>
-      {live?.feed && live.total ? (
-        <p class="live"><strong>{format(live.shown)}</strong> <span>of {format(live.total)} posts shown on {feed}</span></p>
-      ) : (
-        <p class="live idle">
-          {!live ? 'Open Twitter in this window to start' : !live.feed ? 'This page is not filtered' : `Waiting for posts on ${feed}`}
-        </p>
-      )}
+      <p class="live">{live?.feed ? (live.total ? feed : 'Loading…') : live ? 'Not filtered' : PHONE ? 'Loading…' : 'Open Twitter'}</p>
     </header>
   );
 }
@@ -134,50 +114,35 @@ const ICONS = {
   Ads: 'M4 10v4h3l9 4.5v-13L7 10zM19 9.5c1.3 1.4 1.3 3.6 0 5M7.5 14l1.5 5.5',
 };
 
-/** Where the posts in your feed fall on the slider below it. */
-function Spread({ counts, scale, low, high }: { counts: number[]; scale: Scale; low: number; high: number }) {
-  return (
-    <div class="spread" aria-hidden="true">
-      {spread(counts, scale, PARTS).map((height, i) => {
-        const middle = ((i + 0.5) / PARTS) * STEPS;
-        return <i key={i} class={middle >= low && middle <= high ? 'in' : ''} style={{ height: height && `${12 + height * 88}%` }} />;
-      })}
-    </div>
-  );
-}
-const PARTS = 36;
-
-function Switch(p: { icon: keyof typeof ICONS; label: string; note?: string; name?: string; checked: boolean; onChange: (on: boolean) => void }) {
+function Switch(p: { icon: keyof typeof ICONS; label: string; word?: string; name?: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
     <label class="switch">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[p.icon]} /></svg>
-      <span>{p.label}{p.note && <small>{p.note}</small>}</span>
+      <span>{p.word ?? p.label}</span>
       <input type="checkbox" role="switch" aria-label={p.name ?? p.label} checked={p.checked} onChange={(e) => p.onChange(e.currentTarget.checked)} />
     </label>
   );
 }
 
 const TYPES = [
-  { key: 'showText', icon: 'Text', label: TYPE_NAMES.showText },
-  { key: 'showMedia', icon: 'Media', label: TYPE_NAMES.showMedia },
-  { key: 'showLinks', icon: 'Links', label: TYPE_NAMES.showLinks },
-  { key: 'showQuotes', icon: 'Quotes', label: TYPE_NAMES.showQuotes },
+  { key: 'showText', icon: 'Text', word: 'Text', label: TYPE_NAMES.showText },
+  { key: 'showMedia', icon: 'Media', word: 'Media', label: TYPE_NAMES.showMedia },
+  { key: 'showLinks', icon: 'Links', word: 'Links', label: TYPE_NAMES.showLinks },
+  { key: 'showQuotes', icon: 'Quotes', word: 'Quotes', label: TYPE_NAMES.showQuotes },
 ] as const;
 
 /** Buttons you can mix. One always stays on, or there would be nothing to show. */
-function PostTypes(p: { range: Range; live: LiveCount | null; onChange: (patch: Partial<Range>) => void }) {
-  const contents = (p.live?.feed ? p.live.posts : []).map((post) => post.content).filter((c) => c !== undefined);
+function PostTypes(p: { range: Range; onChange: (patch: Partial<Range>) => void }) {
   const on = TYPES.filter(({ key }) => p.range[key]).length;
   return (
     <section class="types" role="group" aria-label="Post types">
-      {TYPES.map(({ key, icon, label }) => {
+      {TYPES.map(({ key, icon, word, label }) => {
         const last = p.range[key] && on === 1;
         return (
           <button key={key} type="button" aria-label={label} aria-pressed={p.range[key]} aria-disabled={last}
             title={last ? 'At least one type stays on' : undefined} onClick={() => last || p.onChange({ [key]: !p.range[key] })}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[icon]} /></svg>
-            <strong>{contents.length ? format(contents.filter((c) => typesOf(c).includes(key)).length) : ''}</strong>
-            <span>{label}</span>
+            <span>{word}</span>
           </button>
         );
       })}
@@ -247,49 +212,36 @@ function App() {
       <main>
         <h1 aria-live="polite">{describeRange(range)}</h1>
         <section>
-          <Switch icon="Articles" label="Articles only" note="Hide every other post" checked={range.articlesOnly} onChange={(articlesOnly) => update({ articlesOnly })} />
+          <Switch icon="Ads" label="Hide ads" word="Ad-free" checked={range.hideAds} onChange={(hideAds) => update({ hideAds })} />
         </section>
-        {!range.articlesOnly && <PostTypes range={range} live={live} onChange={update} />}
-        {!range.articlesOnly && KINDS.map(({ kind, scale, marks }) => {
+        <section>
+          <Switch icon="Articles" label="Articles only" word="Articles" checked={range.articlesOnly} onChange={(articlesOnly) => update({ articlesOnly })} />
+        </section>
+        {!range.articlesOnly && <PostTypes range={range} onChange={update} />}
+        {!range.articlesOnly && KINDS.map(({ kind, scale }) => {
           const min = range[`min${kind}`];
           const max = range[`max${kind}`];
           const name = kind.toLowerCase() as 'followers' | 'following' | 'likes';
-          const counts = (live?.feed ? live.posts : []).map((p) => p[name]).filter((n) => n !== undefined);
           return (
             <section key={kind}>
-              <Switch icon={kind} label={kind} note={range[`use${kind}`] ? undefined : NOTES[kind]} name={`Filter by ${name}`} checked={range[`use${kind}`]} onChange={(on) => update({ [`use${kind}`]: on })} />
+              <Switch icon={kind} label={kind} name={`Filter by ${name}`} checked={range[`use${kind}`]} onChange={(on) => update({ [`use${kind}`]: on })} />
               {range[`use${kind}`] && (
                 <>
                   <div class="counts">
                     <CountField label={`Minimum ${name}`} value={min} onSave={(v) => update({ [`min${kind}`]: v })} />
-                    <span>to</span>
+                    <span />
                     <CountField label={`Maximum ${name}`} value={max} onSave={(v) => update({ [`max${kind}`]: v })} />
                   </div>
-                  {counts.length > 0 && (
-                    <Spread counts={counts} scale={scale} low={min === null ? 0 : toPosition(min, scale)} high={max === null ? STEPS : toPosition(max, scale)} />
-                  )}
                   <Slider name={kind} scale={scale} min={min} max={max} onSave={save}
                     onPreview={(lo, hi) => preview({ [`min${kind}`]: lo, [`max${kind}`]: hi })} />
-                  <Marks marks={marks} scale={scale} />
                 </>
               )}
             </section>
           );
         })}
-        <section>
-          <Switch icon="Ads" label="Hide ads" note="Remove promoted posts" checked={range.hideAds} onChange={(hideAds) => update({ hideAds })} />
-        </section>
-        <p>
-          {range.articlesOnly
-            ? 'Articles are rare in most feeds, so finding them can take a while. Turn this off to get your other filters back.'
-            : KINDS.every(({ kind }) => !range[`use${kind}`])
-            ? 'Pick the post types you want, or turn on a filter. Your feed updates to match.'
-            : 'The bars show where posts in your feed fall. Drag, or type a number like 5k, and your feed updates to match.'}
-        </p>
         {live?.feed && live.warning && <p role="status">{live.warning}</p>}
       </main>
       <footer>
-        <span>Runs only in this browser</span>
         <span>{browser.runtime.getManifest().version}</span>
       </footer>
     </>

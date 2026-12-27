@@ -27,6 +27,7 @@ const SEARCH_STAY_MS = 1_500;
 const HOLD_MS = 600;
 const RETURN_WINDOW_MS = 8_000;
 const HEALTH_CHECK_MS = 5_000;
+const REFRESH_RETRY_MS = 1_000;
 const WARN_UNREADABLE = "Can't read account counts from X right now, so posts may not be filtered. X may have changed something.";
 const WARN_STOPPED = "Can't read new posts from X right now, so they stay hidden. Refresh the page, or turn your filters off to see them.";
 const WARN_NO_POSTS = "Can't find posts on this page, so nothing is being filtered. X may have changed its layout.";
@@ -201,11 +202,13 @@ export default defineContentScript({
 
     for (const type of ['scroll', 'resize'] as const) ctx.addEventListener(window, type, notice.place, { passive: true });
 
+    /** Returns false when now is not a good time: another page, an open window or an unsent post. */
     const refresh = () => {
       const feed = currentFeed(location.pathname, document);
-      if (!feed || hasDraft(document)) return;
+      if (!feed || location.pathname !== '/home' || hasDraft(document)) return false;
       if (feed === 'for-you') sessionStorage.setItem(RETURN_KEY, '1');
       location.reload();
+      return true;
     };
     // After our own reload, X may reopen on Following. Go back, unless you click something first.
     if (sessionStorage.getItem(RETURN_KEY)) {
@@ -247,7 +250,11 @@ export default defineContentScript({
         stopWatching();
       } catch { /* the extension is already gone */ }
       // Updating the extension cuts it off from open pages. Refresh, so filtering does not silently stop.
-      refresh();
+      if (refresh()) return;
+      // Timers from `ctx` no longer run here, so this one is the page's own.
+      const retry = setInterval(() => {
+        if (refresh()) clearInterval(retry);
+      }, REFRESH_RETRY_MS);
     });
 
     try {

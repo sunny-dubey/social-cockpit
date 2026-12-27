@@ -68,6 +68,11 @@ export function readTimeline(raw: string): ReadResult {
   while (stack.length) {
     const o = stack.pop() as Json | null;
     if (typeof o !== 'object' || o === null) continue;
+    // X wraps some posts, such as those with limited replies. The post inside may not say what it is.
+    if (o.__typename === 'TweetWithVisibilityResults' && o.tweet) {
+      stack.push({ ...o.tweet, __typename: 'Tweet' });
+      continue;
+    }
     if (o.__typename === 'User') {
       // X has two formats: the older one keeps everything in `legacy`.
       const handle = o.core?.screen_name ?? o.legacy?.screen_name;
@@ -116,19 +121,33 @@ const postId = (href?: string | null) => href?.match(/\/status\/(\d+)/)?.[1] ?? 
 const handleFrom = (href?: string | null) =>
   (href?.replace(/^https?:\/\/[^/]+/, '').split('/')[1] ?? '').toLowerCase();
 
-/** Finds posts on the page, in both X's older layout and its rebuilt one. */
+/** The id of a post in X's older layout. Ads show no time, so their other links to themselves are used. */
+function olderPostId(post: Element, handle: string): string {
+  const links = [...post.querySelectorAll('a[href*="/status/"]')].filter((a) => {
+    const quoted = a.parentElement?.closest('[role="link"]');
+    return !quoted || !post.contains(quoted);
+  });
+  const link = links.find((a) => a.querySelector('time')) ?? links.find((a) => handleFrom(a.getAttribute('href')) === handle);
+  return postId(link?.getAttribute('href'));
+}
+
+/** Posts in a window over the page, like the replies beside a photo, are not part of the feed. */
+const inDialog = (post: Element) => !!post.closest('[role="dialog"]');
+
+/** Finds feed posts on the page, in both X's older layout and its rebuilt one. */
 export function findPosts(doc: Document): ShownPost[] {
   const found: ShownPost[] = [];
 
   for (const post of doc.querySelectorAll('article[data-testid="tweet"]')) {
+    if (inDialog(post)) continue;
     const cell = post.closest('[data-testid="cellInnerDiv"]');
     const handle = handleFrom(post.querySelector('[data-testid="User-Name"] a[href]')?.getAttribute('href'));
-    const id = postId(post.querySelector('a[href*="/status/"] time')?.closest('a')?.getAttribute('href'));
-    if (cell && handle) found.push({ cell, post, handle, id });
+    if (cell && handle) found.push({ cell, post, handle, id: olderPostId(post, handle) });
   }
 
   for (const post of doc.querySelectorAll('[role="article"][data-href*="/status/"]')) {
     if (post.parentElement?.closest('[role="article"]')) continue; // quoted post
+    if (inDialog(post)) continue;
     const href = post.getAttribute('data-href');
     const handle =
       handleFrom(post.querySelector('[id$="-author"] a[href]')?.getAttribute('href')) || handleFrom(href);
@@ -156,11 +175,16 @@ const FOR_YOU = 0;
 const FOLLOWING = 1;
 // X sometimes removes the tab bar for a moment, so remember which tab was open.
 let lastTab = FOR_YOU;
+// The composer and photos have their own address, but open over the page you were on.
+const OVERLAY = /^\/compose\/(post|tweet)(\/|$)|^\/\w+\/status\/\d+\/(photo|video)\/\d+/;
+let onHome = false;
 
 /** The home feed you are looking at. Lists and other pages are left alone. */
 export function currentFeed(path: string, doc: Document): 'for-you' | 'following' | null {
-  if (path !== '/home') return null;
-  const selected = selectedTab(doc);
+  const overlay = OVERLAY.test(path);
+  if (!overlay) onHome = path === '/home';
+  if (!onHome) return null;
+  const selected = overlay ? -1 : selectedTab(doc);
   if (selected >= 0) lastTab = selected;
   return lastTab === FOR_YOU ? 'for-you' : lastTab === FOLLOWING ? 'following' : null;
 }

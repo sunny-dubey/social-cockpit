@@ -12,9 +12,24 @@ export interface Scale {
   top: number;
 }
 
-/** The two ends of the track mean "no limit". */
-export const toCount = (position: number, { bottom, top }: Scale) =>
-  position <= 0 || position >= STEPS ? null : tidy(bottom * (top / bottom) ** (position / STEPS));
+/** Which end of the range a slider handle sets. */
+export type End = 'low' | 'high';
+
+/** A handle at its own end of the track means "no limit". At the other end it is as strict as the track goes. */
+export function toCount(position: number, { bottom, top }: Scale, end: End): number | null {
+  if (position <= 0) return end === 'low' ? null : bottom;
+  if (position >= STEPS) return end === 'high' ? null : top;
+  return tidy(bottom * (top / bottom) ** (position / STEPS));
+}
+
+/** One arrow key press. Moves by at least one, because rounding would undo a smaller step. */
+export function nudge(count: number | null, by: 1 | -1, scale: Scale, end: End): number | null {
+  const position = count === null ? (end === 'low' ? 0 : STEPS) : toPosition(count, scale);
+  const next = toCount(position + by, scale, end);
+  if (count === null || next === null || (next - count) * by > 0) return next;
+  const one = count + by;
+  return one >= scale.bottom && one <= scale.top ? one : count;
+}
 
 /** How many of these counts fall in each part of the track, from 0 to 1 of the fullest part. */
 export function spread(counts: number[], scale: Scale, parts: number): number[] {

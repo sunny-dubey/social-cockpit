@@ -275,6 +275,83 @@ test('refreshes open X pages after the extension is updated, and stays on For Yo
   await expect(x.locator('#foryou')).toHaveAttribute('aria-selected', 'true');
 });
 
+test('refreshes after an update once you are back on the feed without a draft', async () => {
+  const settings = await context.newPage();
+  await settings.goto('chrome://extensions');
+  await settings.evaluate(() => (globalThis as any).chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }));
+  await x.bringToFront();
+  await x.evaluate(() => {
+    (window as any).before = true;
+    history.pushState({}, '', '/explore');
+  });
+  const before = () => x.evaluate(() => (window as any).before).catch(() => undefined);
+  await panel.evaluate(() => (globalThis as any).chrome.runtime.reload()).catch(() => {});
+  await expect(x.locator('social-cockpit-notice')).toHaveCount(0, { timeout: 15_000 }); // the old copy is gone
+  await x.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<textarea id="draft">my draft</textarea>');
+    history.pushState({}, '', '/home');
+  });
+  await x.waitForTimeout(2_500);
+  expect(await before()).toBe(true);
+  await x.locator('#draft').fill('');
+  await expect.poll(before, { timeout: 10_000 }).toBeUndefined();
+  await visible([101, 105], [102, 103, 104]);
+});
+
+test('keeps filtering behind the composer and photos, but not inside them', async () => {
+  const go = (path: string) => x.evaluate((to) => {
+    history.pushState({}, '', to);
+    document.body.append(document.createElement('i'));
+  }, path);
+  await visible([101, 105], [102, 103, 104]);
+  await x.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div role="dialog" id="window"></div>');
+    const reply = document.querySelector('#p102')!.cloneNode(true) as HTMLElement;
+    reply.id = 'reply';
+    reply.removeAttribute('data-social-cockpit-hidden');
+    document.querySelector('#window')!.append(reply);
+  });
+  for (const path of ['/compose/post', '/home', '/goodfit/status/101/photo/1']) {
+    await go(path);
+    await x.waitForTimeout(300);
+    await visible([101, 105], [102, 103, 104]);
+    await expect(x.locator('#reply')).toBeVisible();
+  }
+  // A photo opened from another page is not over the feed.
+  await go('/goodfit/status/101');
+  await visible([101, 102, 103, 104, 105], []);
+  await go('/goodfit/status/101/photo/1');
+  await x.waitForTimeout(300);
+  await visible([101, 102, 103, 104, 105], []);
+});
+
+test('hides an ad that shows no time, and is not misled by the post it quotes', async () => {
+  await visible([101], [106]);
+  await x.locator('#p106 article').evaluate((el) => {
+    el.querySelector('time')!.closest('a')!.remove();
+    el.insertAdjacentHTML('beforeend', '<div role="link"><a href="/brand/status/101/photo/1">quoted</a></div><a href="/brand/status/106/photo/1">photo</a>');
+  });
+  await x.waitForTimeout(300);
+  await visible([101], [106]);
+});
+
+test('sliders are strictest at the far end, and arrow keys always move them', async () => {
+  const low = panel.getByLabel('Likes, lower end');
+  const high = panel.getByLabel('Likes, upper end');
+  await panel.bringToFront();
+  await low.focus();
+  for (let i = 0; i < 5; i++) await panel.keyboard.press('ArrowRight');
+  await expect(panel.getByLabel('Minimum likes')).toHaveValue('5');
+  await panel.keyboard.press('End');
+  await expect(panel.getByLabel('Minimum likes')).toHaveValue('100,000');
+  await panel.keyboard.press('Home');
+  await expect(panel.getByLabel('Minimum likes')).toHaveValue('');
+  await high.focus();
+  await panel.keyboard.press('Home');
+  await expect(panel.getByLabel('Maximum likes')).toHaveValue('1');
+  await visible([], [101, 105]);
+});
+
 test('panel accepts short numbers, ignores nonsense, and says what is shown', async () => {
   await panel.setViewportSize({ width: 360, height: 800 });
   await fill('Minimum followers', '300');

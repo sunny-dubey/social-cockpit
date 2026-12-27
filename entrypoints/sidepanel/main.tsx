@@ -2,7 +2,7 @@ import './style.css';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
-import { spread, STEPS, toCount, toPosition, type Scale } from '../../lib/scale';
+import { nudge, spread, STEPS, toCount, toPosition, type End, type Scale } from '../../lib/scale';
 import {
   COUNT_REQUEST, describeRange, loadRange, onRange, parseCount, saveRange, TYPE_NAMES, typesOf, type LiveCount, type Range,
 } from '../../lib/settings';
@@ -195,21 +195,31 @@ function Slider(p: {
   const high = p.max === null ? STEPS : toPosition(p.max, p.scale);
   const say = (n: number | null) => (n === null ? 'no limit' : format(n));
   const shared = { type: 'range', min: 0, max: STEPS, step: 'any', onChange: p.onSave } as const;
-  const move = (e: { currentTarget: HTMLInputElement }, end: 'low' | 'high') => {
+  const move = (e: { currentTarget: HTMLInputElement }, end: End) => {
     const position = Number(e.currentTarget.value);
     // The ends cannot cross.
     const stop = end === 'low' ? Math.min(position, high) : Math.max(position, low);
     if (stop !== position) e.currentTarget.value = String(stop);
-    const count = stop === position ? toCount(position, p.scale) : end === 'low' ? p.max : p.min;
+    const count = stop === position ? toCount(position, p.scale, end) : end === 'low' ? p.max : p.min;
     if (end === 'low') p.onPreview(count, p.max);
     else p.onPreview(p.min, count);
+  };
+  const press = (e: KeyboardEvent, end: End) => {
+    const by = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+    if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const count = nudge(end === 'low' ? p.min : p.max, by, p.scale, end);
+    // The ends cannot cross here either.
+    if (end === 'low') p.onPreview(count !== null && p.max !== null ? Math.min(count, p.max) : count, p.max);
+    else p.onPreview(p.min, count !== null && p.min !== null ? Math.max(count, p.min) : count);
+    p.onSave();
   };
   return (
     <div class="slider" style={{ '--low': low / STEPS, '--high': high / STEPS }}>
       <input {...shared} value={low} style={{ zIndex: low > STEPS / 2 ? 2 : 1 }}
-        aria-label={`${p.name}, lower end`} aria-valuetext={say(p.min)} onInput={(e) => move(e, 'low')} />
+        aria-label={`${p.name}, lower end`} aria-valuetext={say(p.min)} onInput={(e) => move(e, 'low')} onKeyDown={(e) => press(e, 'low')} />
       <input {...shared} value={high} style={{ zIndex: 1 }}
-        aria-label={`${p.name}, upper end`} aria-valuetext={say(p.max)} onInput={(e) => move(e, 'high')} />
+        aria-label={`${p.name}, upper end`} aria-valuetext={say(p.max)} onInput={(e) => move(e, 'high')} onKeyDown={(e) => press(e, 'high')} />
     </div>
   );
 }

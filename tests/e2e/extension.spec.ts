@@ -714,3 +714,53 @@ test("replaces X's grey placeholder with the sky, until posts arrive", async () 
   answer();
   await expect(sky).toContainText('Looking…');
 });
+
+test('never puts the loading sky over posts when X shows a grey placeholder among them', async () => {
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: null } }));
+  await openEndless(1);
+  await expect(x.locator('#p10000')).toBeVisible();
+  const sky = x.locator('social-cockpit-notice .sky');
+  await expect(sky).toBeHidden();
+  const shape = '<div role="status" class="late"><div class="x-skeleton-shimmer" style="height:40px"></div></div>';
+  // Inside a post, and beside the list.
+  for (const [place, where] of [['#p10000 [role="article"]', 'beforeend'], ['main', 'afterbegin']] as const) {
+    await x.evaluate(([p, w, html]) => document.querySelector(p!)!.insertAdjacentHTML(w as InsertPosition, html!), [place, where, shape]);
+    await x.waitForTimeout(1_200);
+    await expect(sky).toBeHidden();
+    await expect(x.locator('.late > *')).toHaveCSS('visibility', 'visible');
+    await x.evaluate(() => document.querySelector('.late')!.remove());
+  }
+});
+
+test('a thread with hidden posts does not look joined to the next post', async () => {
+  // Three posts in one item, with X's lines between them, then a post on its own.
+  const ids = [101, 102, 105];
+  const post = (id: number, handle: string, i: number) => `<div role="article" data-href="/${handle}/status/${id}" id="t${id}"><article role="none"><div><div>
+    ${i > 0 ? '<span class="absolute w-0.5 up">|</span>' : ''}<div>face</div>${i < 2 ? '<span class="w-0.5 flex-1 down">|</span>' : ''}</div><div>${handle}</div></div></article></div>`;
+  await x.goto('https://x.com/home?layout=new');
+  await visible([101, 105], [102]);
+  await x.evaluate((html) => { document.querySelector('#list')!.insertAdjacentHTML('afterbegin', `<li id="thread">${html}</li>`); },
+    ids.map((id, i) => post(id, ['goodfit', 'tiny', 'spammy'][i]!, i)).join(''));
+  const lines = () => x.evaluate(() => Object.fromEntries([...document.querySelectorAll('#thread [role="article"]')].map((p) => [p.id, {
+    seen: (p as HTMLElement).offsetHeight > 0,
+    lines: [...p.querySelectorAll('span')].filter((l) => l.offsetHeight > 0 && getComputedStyle(l).visibility === 'visible').map((l) => l.className.split(' ').at(-1)).join(),
+    divider: getComputedStyle(p).borderBottomWidth,
+    label: getComputedStyle(p.querySelector('article')!, '::before').content,
+  }])));
+  const post101 = { seen: true, lines: '', divider: '1px', label: 'none' };
+  await expect.poll(lines).toEqual({
+    t101: post101,
+    t102: { seen: false, lines: '', divider: '0px', label: 'none' },
+    t105: { seen: true, lines: '', divider: '0px', label: '"Replying to @tiny"' },
+  });
+  // X sometimes says who a reply is to. Once is enough.
+  await x.evaluate(() => document.querySelector('#t105 article > div > div:last-child')!.insertAdjacentHTML('beforeend', '<div><div id="r1-reply">Antwort an @tiny</div></div>'));
+  await expect.poll(async () => (await lines()).t105!.label).toBe('none');
+  // A whole thread keeps X's own lines.
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: null } }));
+  await expect.poll(lines).toEqual({
+    t101: { seen: true, lines: 'down', divider: '0px', label: 'none' },
+    t102: { seen: true, lines: 'up,down', divider: '0px', label: 'none' },
+    t105: { seen: true, lines: 'up', divider: '0px', label: 'none' },
+  });
+});

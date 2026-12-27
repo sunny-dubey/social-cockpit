@@ -156,9 +156,11 @@ export function findPosts(doc: Document): ShownPost[] {
   return found;
 }
 
-/** The grey shapes X shows until the first posts arrive. */
-export const findPlaceholder = (doc: Document) =>
-  doc.querySelector('main [role="status"] [class*="x-skeleton-shimmer"]')?.closest('[role="status"]') ?? null;
+/** The grey shapes X shows until the first posts arrive. X also uses them later, inside or beside posts: those do not count. */
+export const findPlaceholder = (doc: Document) => {
+  const shape = doc.querySelector('main [role="status"] [class*="x-skeleton-shimmer"]');
+  return shape && !findPosts(doc).length ? shape.closest('[role="status"]') : null;
+};
 
 /** X's "Show 35 posts" button, which holds back new posts until you press it. Found by its shortcut, so any language works. */
 export const findNewPosts = (doc: Document) =>

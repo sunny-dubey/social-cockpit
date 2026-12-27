@@ -8,12 +8,17 @@ li[data-social-cockpit-hidden='gone'] > * { display: none !important; }
 html li[data-social-cockpit-stretch][data-social-cockpit-stretch] { min-height: 400vh !important; }
 /* Keeps its height, so X does not rush to load more posts. */
 [data-social-cockpit-hidden='space'], [data-social-cockpit-hidden='space'] * { visibility: hidden !important; }
+/* A thread with some posts hidden: no line to a post that is not there, a divider after the last one, and who a reply is to. */
+[data-social-cockpit-last] span[class*='w-0.5']:not(.absolute), [data-social-cockpit-reply-to] span.absolute[class*='w-0.5'] { visibility: hidden !important; }
+[data-social-cockpit-last] { border-bottom: 1px solid rgb(128 128 128 / 0.35) !important; }
+/* Not when X says so itself. */
+[data-social-cockpit-reply-to]:not(:has(> div > div > div > [id$='-reply']))::before { content: attr(data-social-cockpit-reply-to); padding-inline-start: 48px; font-size: 13px; line-height: 16px; opacity: 0.6; }
 /* While a new setting is being applied. */
 [role='article'][data-href*='/status/'], article[data-testid='tweet'] { transition: opacity 0.15s; }
 [data-social-cockpit-busy] :is([role='article'][data-href*='/status/'], article[data-testid='tweet']) { opacity: 0.35; }
 [data-social-cockpit-busy] [role='article'] [role='article'] { opacity: 1; }
-/* The sky stands in for X's grey placeholder posts. */
-[data-social-cockpit-feed] main [role='status']:has([class*='x-skeleton-shimmer']) > * { visibility: hidden; }
+/* The sky stands in for X's grey placeholder posts, until there are posts. */
+[data-social-cockpit-feed] main:not(:has(article, [role='article'])) [role='status']:has([class*='x-skeleton-shimmer']) > * { visibility: hidden; }
 /* X's loading sign becomes a bird, like the ones in the panel. */
 [data-social-cockpit-feed] section [role='status'] > svg.animate-spin { display: none; }
 [data-social-cockpit-feed] section [role='status']:has(> svg.animate-spin)::before { content: ''; width: 24px; height: 13px; scale: 1.4; background: #1d9bf0; clip-path: path('M0 5Q7-1 12 8 17-1 24 5 17 4 12 12 7 4 0 5Z'); animation: social-cockpit-fly 0.45s ease-in-out infinite alternate; }

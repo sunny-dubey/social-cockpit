@@ -17,6 +17,9 @@ const HIDDEN = 'data-social-cockpit-hidden';
 const BUSY = 'data-social-cockpit-busy';
 const STRETCH = 'data-social-cockpit-stretch';
 const FEED = 'data-social-cockpit-feed';
+// On a post that shows, in a thread where the post right after or before it is hidden.
+const LAST = 'data-social-cockpit-last';
+const REPLY_TO = 'data-social-cockpit-reply-to';
 const MAX_REMOVED_PER_MINUTE = 300;
 const RETURN_KEY = 'social-cockpit:return-to-for-you';
 // Gathers quick changes, so the feed changes once and not post by post.
@@ -204,6 +207,8 @@ export default defineContentScript({
 
     const scan = () => {
       const hide = new Map<Element, How>();
+      const last = new Set<Element>();
+      const replyTo = new Map<Element, string>();
       const feed = currentFeed(location.pathname, document);
       if (feed !== metFeed) {
         startOver();
@@ -234,9 +239,25 @@ export default defineContentScript({
           const target = keep.has(cell) ? post : cell;
           if (hide.get(target) !== 'space') hide.set(target, how);
         }
+        // X joins the posts of a thread with a line. Without its neighbor, a post would seem joined to an unrelated one.
+        let before: ShownPost | undefined;
+        for (const shown of findPosts(document)) {
+          if (before?.cell === shown.cell && keep.has(shown.cell)) {
+            const [above, below] = [hide.has(before.post), hide.has(shown.post)];
+            if (below && !above) last.add(before.post);
+            // The words go on the part inside, which is where the style can read them.
+            const inside = shown.post.querySelector('article');
+            if (above && !below && inside) replyTo.set(inside, `Replying to @${before.handle}`);
+          }
+          before = shown;
+        }
       }
       for (const el of document.querySelectorAll(`[${HIDDEN}]`)) if (!hide.has(el)) el.removeAttribute(HIDDEN);
       for (const [el, how] of hide) if (el.getAttribute(HIDDEN) !== how) el.setAttribute(HIDDEN, how);
+      for (const el of document.querySelectorAll(`[${LAST}]`)) if (!last.has(el)) el.removeAttribute(LAST);
+      for (const el of last) el.toggleAttribute(LAST, true);
+      for (const el of document.querySelectorAll(`[${REPLY_TO}]`)) if (!replyTo.has(el)) el.removeAttribute(REPLY_TO);
+      for (const [el, words] of replyTo) if (el.getAttribute(REPLY_TO) !== words) el.setAttribute(REPLY_TO, words);
       updateNotice();
     };
 

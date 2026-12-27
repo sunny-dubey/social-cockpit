@@ -1,0 +1,221 @@
+import { createFacts } from '../../lib/facts';
+import { createPacer } from '../../lib/pacer';
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('wxt/browser', () => ({ browser: {} }));
+import { DEFAULT_RANGE, describeRange, inRange, parseCount, shouldShow, suggestChange, typesOf, type Range } from '../../lib/settings';
+import { spread, toCount, toPosition } from '../../lib/scale';
+import { isTimelineUrl, readTimeline } from '../../lib/x-adapter';
+import { newTimeline, timeline, type FakePost } from '../fixtures';
+
+const p: FakePost = { id: '1', handle: 'Alice', text: 'hi', followers: 443, following: 2 };
+const read = (data: unknown) => readTimeline(JSON.stringify(data));
+
+const none = { minFollowers: null, maxFollowers: null, minFollowing: null, maxFollowing: null, minLikes: null, maxLikes: null, useFollowers: true, useFollowing: true, useLikes: true, showText: true, showMedia: true, showLinks: true, showQuotes: true, hideAds: false, articlesOnly: false };
+
+describe('range', () => {
+  it('includes both ends, for followers and following', () => {
+    const at = [299, 300, 443, 600, 601];
+    const expected = [false, true, true, true, false];
+    expect(at.map((followers) => inRange({ followers, following: 1 }, { ...none, minFollowers: 300, maxFollowers: 600 }))).toEqual(expected);
+    expect(at.map((following) => inRange({ followers: 1, following }, { ...none, minFollowing: 300, maxFollowing: 600 }))).toEqual(expected);
+  });
+  it('needs both counts to fit', () => {
+    const r = { ...none, minFollowers: 300, maxFollowers: 600, minFollowing: 50, maxFollowing: 100 };
+    expect(inRange({ followers: 443, following: 75 }, r)).toBe(true);
+    expect(inRange({ followers: 443, following: 101 }, r)).toBe(false);
+    expect(inRange({ followers: 601, following: 75 }, r)).toBe(false);
+  });
+  it('treats an empty box as no limit, and never passes an unknown count through a limit', () => {
+    expect(inRange({ followers: 9e6, following: 0 }, none)).toBe(true);
+    expect(inRange(undefined, none)).toBe(true);
+    expect(inRange(undefined, { ...none, minFollowers: 0 })).toBe(true);
+    expect(inRange(undefined, { ...none, minFollowers: 300 })).toBe(false);
+    expect(inRange({ followers: 400 }, { ...none, maxFollowing: 5 })).toBe(false);
+  });
+});
+
+describe('likes and ads', () => {
+  it('keeps likes in range, and hides posts with an unknown count', () => {
+    const r = { ...none, minLikes: 10, maxLikes: 50 };
+    expect([9, 10, 50, 51, undefined].map((likes) => shouldShow({ likes, isAd: false, isArticle: false }, r))).toEqual([false, true, true, false, false]);
+  });
+  it('uses each filter on its own', () => {
+    const r = { ...none, minFollowers: 300, maxFollowing: 100, minLikes: 10 };
+    const popular = { author: { followers: 5, following: 9_000 }, likes: 50, isAd: false, isArticle: false };
+    expect(shouldShow(popular, r)).toBe(false);
+    const likesOnly = { ...r, useFollowers: false, useFollowing: false };
+    expect(shouldShow(popular, likesOnly)).toBe(true);
+    expect(shouldShow({ ...popular, likes: 9 }, likesOnly)).toBe(false);
+    expect(describeRange(likesOnly)).toBe('Showing posts with at least 10 likes from everyone.');
+    expect(describeRange({ ...likesOnly, useLikes: false })).toBe('Showing everyone.');
+  });
+  it('hides ads by default, unless turned off', () => {
+    expect(shouldShow({ isAd: true, isArticle: false }, DEFAULT_RANGE)).toBe(false);
+    expect(shouldShow({ isAd: true, isArticle: false }, none)).toBe(true);
+  });
+  it('reads likes and ads in both X formats', () => {
+    const posts = [{ ...p, likes: 7 }, { ...p, id: '2', likes: 0, ad: true }];
+    for (const data of [timeline(posts), newTimeline(posts)]) {
+      const r = read(data);
+      expect([...r.likes].sort()).toEqual([['1', 7], ['2', 0]]);
+      expect([...r.ads]).toEqual(['2']);
+    }
+  });
+});
+
+describe('articles', () => {
+  it('finds articles and posts quoting one, in both X formats', () => {
+    const posts = [p, { ...p, id: '2', article: 'own' as const }, { ...p, id: '3', article: 'quoted' as const }];
+    for (const data of [timeline(posts), newTimeline(posts)]) {
+      const { articles } = read(data);
+      expect(['1', '2', '3'].map((id) => articles.get(id))).toEqual([false, true, true]);
+    }
+  });
+  it('shows articles from anyone and nothing else, but still hides ads', () => {
+    const r = { ...none, minFollowers: 300, minLikes: 10, hideAds: true, articlesOnly: true };
+    const small = { author: { followers: 5 }, likes: 0, isAd: false };
+    expect(shouldShow({ ...small, isArticle: true }, r)).toBe(true);
+    expect(shouldShow({ ...small, isArticle: true, isAd: true }, r)).toBe(false);
+    expect(shouldShow({ author: { followers: 500 }, likes: 50, isAd: false, isArticle: false }, r)).toBe(false);
+    expect(describeRange(r)).toBe('Showing only X articles, from everyone.');
+  });
+});
+
+describe('post types', () => {
+  it('tells text, images, links and quotes apart in both X formats', () => {
+    const kinds = ['image', 'link', 'long link', 'quote link', 'quote', 'deleted quote', undefined] as const;
+    const posts = kinds.map((has, i) => ({ ...p, id: `${i}`, has }));
+    for (const data of [timeline(posts), newTimeline(posts)]) {
+      const { contents } = read(data);
+      const seen = kinds.map((_, i) => typesOf(contents.get(`${i}`)!).join());
+      expect(seen).toEqual(['showMedia', 'showLinks', 'showLinks', 'showText', 'showQuotes', 'showQuotes', 'showText']);
+    }
+  });
+  it('shows any mix of types', () => {
+    const quote = false;
+    const text = { media: false, link: false, quote }, image = { media: true, link: false, quote };
+    const link = { media: false, link: true, quote }, both = { media: true, link: true, quote };
+    const check = (r: typeof none) => [text, image, link, both, undefined].map((content) => shouldShow({ content, isAd: false, isArticle: false }, r));
+    expect(check(none)).toEqual([true, true, true, true, true]);
+    expect(check({ ...none, showMedia: false, showLinks: false })).toEqual([true, false, false, false, false]);
+    expect(check({ ...none, showText: false, showMedia: false })).toEqual([false, false, true, true, false]);
+    expect(check({ ...none, showLinks: false })).toEqual([true, true, false, true, false]);
+  });
+  it('lets the Quotes button alone decide about quotes', () => {
+    const quotes = [false, true].map((media) => ({ media, link: false, quote: true }));
+    const check = (r: Partial<Range>) =>
+      [...quotes, { media: true, link: false, quote: false }].map((content) => shouldShow({ content, isAd: false, isArticle: false }, { ...none, ...r }));
+    expect(check({ showQuotes: false })).toEqual([false, false, true]);
+    expect(check({ showText: false, showMedia: false, showLinks: false })).toEqual([true, true, false]);
+  });
+  it('says which types are shown', () => {
+    const say = (r: Partial<Range>) => describeRange({ ...none, ...r });
+    expect(say({ showMedia: false, showLinks: false, showQuotes: false })).toBe('Showing text-only posts from everyone.');
+    expect(say({ showText: false, showLinks: false, showQuotes: false })).toBe('Showing image and video posts from everyone.');
+    expect(say({ showLinks: false, minLikes: 10 })).toBe('Showing text, image, video and quote posts with at least 10 likes from everyone.');
+  });
+});
+
+describe('facts', () => {
+  const learn = (...posts: FakePost[]) => {
+    const facts = createFacts();
+    for (const post of posts) facts.learn(read(newTimeline([post])));
+    return facts;
+  };
+  it('keeps the first counts, so a post never changes while you read', () => {
+    const later = { ...p, followers: 9e6, following: 9e6, likes: 900 };
+    expect(learn({ ...p, likes: 7 }, later).about('1', 'alice')).toMatchObject({ author: { followers: 443, following: 2 }, likes: 7 });
+  });
+  it('is never undone by a less detailed copy of the same post, in either order', () => {
+    const full = { ...p, has: 'image' as const, article: 'own' as const };
+    for (const facts of [learn(full, p), learn(p, full)])
+      expect(facts.about('1', 'alice')).toMatchObject({ content: { media: true, link: true, quote: false }, isArticle: true });
+  });
+  it('knows when X has never sent anything readable', () => {
+    const facts = createFacts();
+    facts.learn(readTimeline('not json'));
+    expect(facts.everRead()).toBe(false);
+    facts.learn(read(newTimeline([p])));
+    facts.learn(readTimeline('not json'));
+    expect(facts.everRead()).toBe(true);
+  });
+});
+
+describe('pacer', () => {
+  it('pauses past the limit, keeping space, until you ask for more', () => {
+    const pacer = createPacer();
+    expect(['a', 'b', 'c'].map((key) => pacer.place(key, 0, 2))).toEqual(['gone', 'gone', 'space']);
+    expect([pacer.paused(), pacer.place('c', 90_000, 2), pacer.place('d', 90_000, 2)]).toEqual([true, 'space', 'space']);
+    pacer.reset();
+    expect([pacer.paused(), pacer.place('c', 90_000, 2), pacer.place('e', 90_000, 2)]).toEqual([false, 'gone', 'gone']);
+  });
+  it('does not pause when the same number is spread over more than a minute', () => {
+    const pacer = createPacer();
+    expect(['a', 'b', 'c'].map((key, i) => pacer.place(key, i * 40_000, 2))).toEqual(['gone', 'gone', 'gone']);
+  });
+});
+
+describe('suggestion', () => {
+  const post = (followers: number, media = false) => ({
+    author: { followers, following: 1 }, likes: 5, isAd: false, isArticle: false, content: { media, link: false, quote: false },
+  });
+  it('names the one change that lets the most posts through', () => {
+    const posts = [post(50), post(5_000), post(6_000), post(7_000, true)];
+    expect(suggestChange(posts, { ...none, minFollowers: 100, maxFollowers: 1_000 })).toBe('Try a higher followers maximum.');
+    expect(suggestChange(posts, { ...none, minFollowers: 6_500 })).toBe('Try a lower followers minimum.');
+    expect(suggestChange([post(50, true)], { ...none, showMedia: false })).toBe('Try turning on Images and videos.');
+  });
+  it('stays quiet when no single change helps', () => {
+    expect(suggestChange([post(50, true)], { ...none, minFollowers: 100, showMedia: false })).toBeNull();
+    expect(suggestChange([post(50)], { ...none, minFollowers: 100, useFollowers: false })).toBeNull();
+    expect(suggestChange([post(50)], { ...none, articlesOnly: true })).toBeNull();
+  });
+});
+
+describe('panel', () => {
+  it('reads counts the way people write them', () => {
+    expect(['5000', '5,000', ' 5k ', '1.2M', '0', ''].map(parseCount)).toEqual([5000, 5000, 5000, 1_200_000, 0, null]);
+    expect(['abc', '-5', '5kk', '1.2.3'].map(parseCount)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+  it('maps slider positions to tidy counts and back', () => {
+    const scale = { bottom: 10, top: 1e6 };
+    expect([0, 20, 40, 60, 80, 100].map((x) => toCount(x, scale))).toEqual([null, 100, 1_000, 10_000, 100_000, null]);
+    expect(toPosition(1_000, scale)).toBeCloseTo(40);
+    expect([toPosition(0, scale), toPosition(9e9, scale)]).toEqual([0, 100]);
+    expect(toCount(29.6, scale)).toBe(300);
+  });
+  it('shows where counts fall on the slider', () => {
+    const scale = { bottom: 10, top: 1e6 };
+    expect(spread([1, 20, 5_000, 9e9], scale, 5)).toEqual([1, 0, 0.5, 0, 0.5]);
+    expect(spread([], scale, 2)).toEqual([0, 0]);
+  });
+  it('describes the range in words', () => {
+    const say = (r: object) => describeRange({ ...none, ...r });
+    expect(say({})).toBe('Showing everyone.');
+    expect(say({ minFollowers: 300, maxFollowers: 1000 })).toBe('Showing accounts with 300 to 1,000 followers.');
+    expect(say({ maxFollowing: 2000 })).toBe('Showing accounts following at most 2,000.');
+    expect(say({ minFollowers: 300, maxFollowing: 2000 })).toBe('Showing accounts with at least 300 followers, following at most 2,000.');
+    expect(say({ minLikes: 10 })).toBe('Showing posts with at least 10 likes from everyone.');
+    expect(say({ minLikes: 0 })).toBe('Showing everyone.');
+    expect(say({ minLikes: 10, maxLikes: 500, maxFollowers: 600 })).toBe('Showing posts with 10 to 500 likes from accounts with at most 600 followers.');
+    expect(say({ minFollowers: 9, maxFollowers: 3 })).toContain('Nobody fits');
+  });
+});
+
+describe('X adapter', () => {
+  it('reads timelines but not messages', () => {
+    const url = (op: string) => `https://x.com/i/api/graphql/a-b_c/${op}?variables=1`;
+    expect(['HomeTimeline', 'HomeLatestTimeline', 'TweetDetail', 'UserTweets'].every((o) => isTimelineUrl(url(o)))).toBe(true);
+    expect(['DMInboxTimeline', 'NotificationsTimeline', 'CreateTweet'].some((o) => isTimelineUrl(url(o)))).toBe(false);
+  });
+  it('reads both counts in both X formats', () => {
+    for (const data of [timeline([p]), newTimeline([p])])
+      expect(read(data)).toEqual({ accounts: new Map([['alice', { followers: 443, following: 2 }]]), likes: new Map(), ads: new Set(), articles: new Map([['1', false]]), contents: new Map([['1', { media: false, link: false, quote: false }]]), unreadable: false });
+  });
+  it('skips partial profiles, and flags formats it cannot read', () => {
+    expect(read({ __typename: 'User', core: { screen_name: 'Alice' } }).accounts.size).toBe(0);
+    expect(read({ tweet_results: { result: { new_shape: 1 } } }).unreadable).toBe(true);
+    expect(read(timeline([])).unreadable).toBe(false);
+    expect(readTimeline('nope').unreadable).toBe(true);
+  });
+});

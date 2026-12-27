@@ -1,0 +1,177 @@
+/**
+ * Everything that depends on how X works internally lives in this file.
+ * If X changes and the extension stops working, this is the place to fix.
+ */
+import { addContent, type Content, type Counts } from './settings';
+
+export const READER_EVENT = 'feed-cockpit:timeline';
+
+/** Timeline-style responses only. Messages and notifications are never read. */
+export function isTimelineUrl(url: string): boolean {
+  const op = url.match(/\/graphql\/[^/]+\/(\w+)/)?.[1];
+  if (!op || /DM|Message|Inbox|Notification/i.test(op)) return false;
+  return /Timeline|^TweetDetail$|^UserTweets/.test(op);
+}
+
+type Json = Record<string, any>;
+
+export interface ReadResult {
+  /** Follower and following counts by lowercase handle */
+  accounts: Map<string, Counts>;
+  /** Like count by post id */
+  likes: Map<string, number>;
+  /** Ids of promoted posts */
+  ads: Set<string>;
+  /** Whether each post is, or quotes, an X article */
+  articles: Map<string, boolean>;
+  /** Whether each post has images, videos, links or a quoted post */
+  contents: Map<string, Content>;
+  /** The response had posts, but no counts we could find. */
+  unreadable: boolean;
+}
+
+/** Every link inside a piece of X's data. */
+function linksIn(value: unknown): string[] {
+  if (typeof value !== 'object' || value === null) return [];
+  const url = (value as Json).expanded_url;
+  return [...(typeof url === 'string' ? [url] : []), ...Object.values(value).flatMap(linksIn)];
+}
+
+/** What a post itself contains. The post it quotes does not count. */
+function contentOf(post: Json): Content {
+  const media = post.media_entities2 ?? post.legacy?.extended_entities?.media ?? post.legacy?.entities?.media;
+  // Long posts keep their links in `note_tweet`.
+  const links = linksIn([post.url_entities, post.legacy?.entities?.urls, post.note_tweet]).filter(
+    (url) => !/^https?:\/\/(\w+\.)?(x|twitter)\.com\/\w+\/status\//.test(url),
+  );
+  return {
+    media: !!media?.length,
+    link: links.length > 0 || !!post.article?.article_results,
+    // The last two still say so when the quoted post was deleted.
+    quote: !!(post.quoted_tweet_results?.result || post.legacy?.quoted_status_permalink || post.legacy?.is_quote_status),
+  };
+}
+
+export function readTimeline(raw: string): ReadResult {
+  const accounts = new Map<string, Counts>();
+  const likes = new Map<string, number>();
+  const ads = new Set<string>();
+  const articles = new Map<string, boolean>();
+  const contents = new Map<string, Content>();
+  let root: unknown;
+  try {
+    root = JSON.parse(raw);
+  } catch {
+    return { accounts, likes, ads, articles, contents, unreadable: true };
+  }
+  const stack: unknown[] = [root];
+  while (stack.length) {
+    const o = stack.pop() as Json | null;
+    if (typeof o !== 'object' || o === null) continue;
+    if (o.__typename === 'User') {
+      // X has two formats: the older one keeps everything in `legacy`.
+      const handle = o.core?.screen_name ?? o.legacy?.screen_name;
+      const followers = o.relationship_counts?.followers ?? o.legacy?.followers_count;
+      const following = o.relationship_counts?.following ?? o.legacy?.friends_count;
+      // X often sends partial profiles with no counts. Those are skipped.
+      if (typeof handle === 'string' && typeof followers === 'number')
+        accounts.set(handle.toLowerCase(), {
+          followers,
+          following: typeof following === 'number' ? following : undefined,
+        });
+    }
+    if (o.__typename === 'Tweet' && typeof o.rest_id === 'string') {
+      const count = o.counts?.favorite_count ?? o.legacy?.favorite_count;
+      if (typeof count === 'number') likes.set(o.rest_id, count);
+      const quoted = o.quoted_tweet_results?.result ?? o.quoted_status_result?.result;
+      const isArticle = [o, quoted, quoted?.tweet].some((post) => post?.article?.article_results);
+      // The same post can come twice, once with less detail.
+      if (isArticle || !articles.has(o.rest_id)) articles.set(o.rest_id, isArticle);
+      contents.set(o.rest_id, addContent(contentOf(o), contents.get(o.rest_id)));
+    }
+    // X marks an ad beside the post, not inside it.
+    if (o.promoted_metadata || o.promotedMetadata) {
+      const post = o.tweet_results?.result;
+      const id = post?.rest_id ?? post?.tweet?.rest_id;
+      if (typeof id === 'string') ads.add(id);
+    }
+    for (const value of Object.values(o)) stack.push(value);
+  }
+  const hasPosts = /"__typename":"Tweet"|"tweet_results":\{"result"/.test(raw);
+  return { accounts, likes, ads, articles, contents, unreadable: hasPosts && accounts.size === 0 };
+}
+
+// ---- Page structure ----
+
+export interface ShownPost {
+  /** The feed item. A thread can put several posts in one item. */
+  cell: Element;
+  /** This post alone */
+  post: Element;
+  id: string;
+  handle: string;
+}
+
+const postId = (href?: string | null) => href?.match(/\/status\/(\d+)/)?.[1] ?? '';
+const handleFrom = (href?: string | null) =>
+  (href?.replace(/^https?:\/\/[^/]+/, '').split('/')[1] ?? '').toLowerCase();
+
+/** Finds posts on the page, in both X's older layout and its rebuilt one. */
+export function findPosts(doc: Document): ShownPost[] {
+  const found: ShownPost[] = [];
+
+  for (const post of doc.querySelectorAll('article[data-testid="tweet"]')) {
+    const cell = post.closest('[data-testid="cellInnerDiv"]');
+    const handle = handleFrom(post.querySelector('[data-testid="User-Name"] a[href]')?.getAttribute('href'));
+    const id = postId(post.querySelector('a[href*="/status/"] time')?.closest('a')?.getAttribute('href'));
+    if (cell && handle) found.push({ cell, post, handle, id });
+  }
+
+  for (const post of doc.querySelectorAll('[role="article"][data-href*="/status/"]')) {
+    if (post.parentElement?.closest('[role="article"]')) continue; // quoted post
+    const href = post.getAttribute('data-href');
+    const handle =
+      handleFrom(post.querySelector('[id$="-author"] a[href]')?.getAttribute('href')) || handleFrom(href);
+    if (handle) found.push({ cell: post.closest('li') ?? post.closest('article') ?? post, post, handle, id: postId(href) });
+  }
+  return found;
+}
+
+/** Your own handle, so your own posts are never hidden. */
+export const readMe = (doc: Document) =>
+  handleFrom(
+    doc
+      .querySelector('a[data-testid="AppTabBar_Profile_Link"], nav a[aria-label="Profile"][href]')
+      ?.getAttribute('href'),
+  ) || undefined;
+
+function feedTabs(doc: Document): HTMLElement[] {
+  const bar = doc.querySelector('[data-testid="primaryColumn"] [role="tablist"]') ?? doc.querySelector('[role="tablist"]');
+  return [...(bar?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+}
+const selectedTab = (doc: Document) =>
+  feedTabs(doc).findIndex((t) => t.getAttribute('aria-selected') === 'true');
+
+const FOR_YOU = 0;
+const FOLLOWING = 1;
+// X sometimes removes the tab bar for a moment, so remember which tab was open.
+let lastTab = FOR_YOU;
+
+/** The home feed you are looking at. Lists and other pages are left alone. */
+export function currentFeed(path: string, doc: Document): 'for-you' | 'following' | null {
+  if (path !== '/home') return null;
+  const selected = selectedTab(doc);
+  if (selected >= 0) lastTab = selected;
+  return lastTab === FOR_YOU ? 'for-you' : lastTab === FOLLOWING ? 'following' : null;
+}
+
+/** Switches back to For You if X opened another feed. */
+export function openForYou(doc: Document) {
+  if (selectedTab(doc) > FOR_YOU) feedTabs(doc)[FOR_YOU]!.click();
+}
+
+/** True when there is an unsent post on the page, which a reload would lose. */
+export const hasDraft = (doc: Document) =>
+  [...doc.querySelectorAll('[role="textbox"][contenteditable="true"], textarea')].some((el) =>
+    (el instanceof HTMLTextAreaElement ? el.value : el.textContent ?? '').trim(),
+  );

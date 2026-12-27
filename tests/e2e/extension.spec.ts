@@ -1,0 +1,494 @@
+import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { resolve } from 'node:path';
+import { newTimeline, timeline, type FakePost } from '../fixtures';
+
+const POSTS: FakePost[] = [
+  { id: '101', handle: 'goodfit', text: 'Kubernetes tips', followers: 5000, following: 300, likes: 40, has: 'image' },
+  { id: '102', handle: 'tiny', text: 'hello', followers: 12, following: 80, likes: 20 },
+  { id: '103', handle: 'huge', text: 'viral', followers: 9_000_000, following: 10, has: 'link', likes: 500 },
+  { id: '104', handle: 'friend', text: 'small friend', followers: 20, following: 30, followed: true, likes: 30, has: 'quote' },
+  { id: '105', handle: 'spammy', text: 'big giveaway today', followers: 5000, following: 300, likes: 4 },
+  { id: '106', handle: 'brand', text: 'Buy now', followers: 5000, following: 300, likes: 90, ad: true },
+  { id: '107', handle: 'writer', text: 'My long read', followers: 9_000_000, following: 10, likes: 2, article: 'own' },
+];
+const url = '/i/api/graphql/abc/HomeTimeline';
+
+// Renders like X: requests the timeline by XHR, then draws one cell per post.
+const page$ = `<!doctype html><title>mock</title>
+<a data-testid="AppTabBar_Profile_Link" href="/tester">Me</a>
+<div data-testid="primaryColumn"><div role="tablist">
+<div role="tab" aria-selected="true" id="foryou">For you</div><div role="tab" aria-selected="false" id="following">Following</div><div role="tab" aria-selected="false" id="list1">A list</div></div>
+<div id="list"></div></div>
+<script>
+const tabs=[...document.querySelectorAll('[role=tab]')];
+tabs.forEach(t=>t.onclick=()=>tabs.forEach(o=>o.setAttribute('aria-selected',String(o===t))));
+window.draw=(posts)=>{for(const p of posts){const d=document.createElement('div');d.dataset.testid='cellInnerDiv';d.id='p'+p.id;
+d.innerHTML='<article data-testid="tweet"><div data-testid="User-Name"><a href="/'+p.handle+'">'+p.handle+'</a><a href="/'+p.handle+'/status/'+p.id+'"><time>1h</time></a></div><div data-testid="tweetText"></div></article>';
+d.querySelector('[data-testid=tweetText]').textContent=p.text;list.append(d)}};
+window.load=(u)=>{const x=new XMLHttpRequest();x.open('GET',u);x.onload=()=>{const j=JSON.parse(x.responseText);
+draw(j.data.home.home_timeline_urt.instructions[0].entries.map(e=>{const r=e.content.itemContent.tweet_results.result;return{id:r.rest_id,handle:r.core.user_results.result.core.screen_name,text:r.legacy.full_text}}))};x.send()};
+load('${url}');
+</script>`;
+
+// X's rebuilt site: fetch instead of XHR, list items, and no data-testid markers.
+const newPage$ = `<!doctype html><title>mock</title><nav><a aria-label="Profile" href="/tester">Me</a></nav>
+<div role="tablist"><button role="tab" aria-selected="true">For you</button><button role="tab" aria-selected="false">Following</button></div>
+<ul id="list"></ul>
+<script>
+fetch('/graphql/abc/HomeTimeline?new=1').then(r=>r.json()).then(j=>{for(const {tweet_results:{result:t}} of j.data.posts){
+const h=t.core.user_results.result.core.screen_name,li=document.createElement('li');li.id='p'+t.rest_id;
+li.innerHTML='<article role="none"><div role="article" data-href="/'+h+'/status/'+t.rest_id+'"><div id="r'+t.rest_id+'-author"><a href="/'+h+'">'+h+'</a></div><span id="r'+t.rest_id+'-text"></span></div></article>';
+li.querySelector('span').textContent=t.details.full_text;list.append(li)}
+// Put the good post and the tiny account's reply in one item, like a thread.
+p101.append(p102.firstChild);p102.remove();p101.lastChild.id='p102'});
+</script>`;
+
+let context: BrowserContext;
+let x: Page;
+let panel: Page;
+let flood: FakePost[] = [];
+
+test.beforeEach(async () => {
+  const dir = resolve('.output/chrome-mv3');
+  context = await chromium.launchPersistentContext('', {
+    channel: 'chromium', headless: true, args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`],
+  });
+  // Nothing in this test reaches the real X.
+  await context.route('https://x.com/**', (route) => {
+    const u = route.request().url();
+    if (u.includes('page=2')) return route.fulfill({ json: timeline(flood) });
+    if (u.includes('page=3')) return route.fulfill({ json: timeline(POSTS.map((p) => ({ ...p, followers: 1, likes: 0 }))) });
+    if (u.includes('new=1')) return route.fulfill({ json: newTimeline(POSTS) });
+    if (u.endsWith('?layout=new')) return route.fulfill({ contentType: 'text/html', body: newPage$ });
+    if (u.endsWith('?layout=unknown')) return route.fulfill({ contentType: 'text/html', body: '<p>Something new</p>' });
+    if (u.includes('/graphql/')) return route.fulfill({ json: timeline(POSTS) });
+    return route.fulfill({ contentType: 'text/html', body: page$ });
+  });
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  panel = await context.newPage();
+  await panel.goto(`chrome-extension://${new URL(worker.url()).host}/sidepanel.html`);
+  x = await context.newPage();
+  await x.goto('https://x.com/home');
+  await expect(x.locator('#p101')).toBeVisible();
+});
+test.afterEach(() => context.close());
+
+const visible = async (ids: number[], hidden: number[]) => {
+  for (const id of ids) await expect(x.locator(`#p${id}`)).toBeVisible();
+  for (const id of hidden) await expect(x.locator(`#p${id}`)).toBeHidden();
+};
+const fill = async (label: string, value: string) => {
+  await panel.getByLabel(label).fill(value);
+  await panel.getByLabel(label).blur();
+};
+
+test('applies the range to For You and Following, but not Lists', async () => {
+  await visible([101, 105], [102, 103, 104]);
+  await x.locator('#following').click();
+  await visible([101, 105], [102, 103, 104]);
+  await x.locator('#list1').click();
+  await visible([101, 102, 103, 104, 105], []);
+  await x.evaluate(() => document.querySelector('[role="tablist"]')!.remove());
+  await x.waitForTimeout(300);
+  await visible([101, 102, 103, 104, 105], []);
+});
+
+test('works on the rebuilt X layout, including threads', async () => {
+  await x.goto('https://x.com/home?layout=new');
+  await visible([101, 105], [102, 103, 104]);
+});
+
+test('updates without reloading, all posts at once, and keeps your place and draft', async () => {
+  await x.evaluate(() => {
+    const w = window as any;
+    w.before = true;
+    document.body.insertAdjacentHTML('beforeend', '<div role="textbox" contenteditable="true">my draft</div><div style="height:3000px"></div>');
+    scrollTo(0, 40);
+    // Each callback is one moment at which posts changed.
+    w.moments = [];
+    new MutationObserver((all) => w.moments.push(all.length)).observe(document.querySelector('#list')!, { subtree: true, attributeFilter: ['data-feed-cockpit-hidden'] });
+    w.messages = [];
+    const box = document.querySelector('feed-cockpit-notice')!.shadowRoot!.querySelector('div')!;
+    new MutationObserver(() => w.messages.push([box.hidden, box.querySelector('span')!.textContent, document.documentElement.hasAttribute('data-feed-cockpit-busy')]))
+      .observe(box, { attributes: true, attributeFilter: ['hidden'] });
+  });
+  await panel.evaluate(async () => {
+    const save = (settings: object) => (globalThis as any).chrome.storage.local.set({ settings });
+    await save({ minFollowers: 300, maxFollowers: 600 });
+    await save({ minFollowers: 10, maxFollowers: 600 });
+  });
+  await visible([102, 104], [101, 103, 105]);
+  const seen = await x.evaluate(() => ({ before: (window as any).before, moments: (window as any).moments, messages: (window as any).messages, top: scrollY }) as any);
+  expect(seen.moments).toHaveLength(1);
+  expect(seen.messages[0]).toEqual([false, 'Updating your feed…', true]);
+  expect(seen.messages.at(-1)[0]).toBe(true);
+  await expect(x.locator('html')).not.toHaveAttribute('data-feed-cockpit-busy');
+  expect([seen.before, seen.top]).toEqual([true, 40]);
+  await expect(x.getByText('my draft')).toBeVisible();
+});
+
+test('updates the feed by itself after typing, without leaving the box', async () => {
+  await x.evaluate(() => ((window as any).before = true));
+  await panel.getByLabel('Minimum followers').fill('10');
+  await panel.getByLabel('Maximum followers').fill('600');
+  await visible([102, 104], [101, 103, 105]);
+  expect(await x.evaluate(() => (window as any).before)).toBe(true);
+  await expect(panel.getByLabel('Minimum followers')).toHaveValue('10');
+});
+
+test('filters by following count, together with followers', async () => {
+  await x.evaluate(() => ((window as any).before = true));
+  await panel.getByLabel('Minimum followers').fill('');
+  await panel.getByLabel('Maximum followers').fill('');
+  await panel.getByLabel('Minimum following').fill('30');
+  await panel.getByLabel('Maximum following').fill('80');
+  await visible([102, 104], [101, 103, 105]);
+  await fill('Minimum followers', '15');
+  await visible([104], [101, 102, 103, 105]);
+});
+
+test('keeps half-typed numbers when the panel refreshes', async () => {
+  await panel.getByLabel('Maximum followers').fill('6');
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { maxFollowing: 7 } }));
+  await expect(panel.getByLabel('Maximum following')).toHaveValue('7');
+  await expect(panel.getByLabel('Maximum followers')).toHaveValue('6');
+});
+
+test('keeps the range saved by older versions', async () => {
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({
+    settings: { minFollowers: 1000, maxFollowers: 5000 },
+  }));
+  await panel.reload();
+  await expect(panel.getByLabel('Minimum followers')).toHaveValue('1,000');
+  await expect(panel.getByLabel('Maximum followers')).toHaveValue('5,000');
+  await expect(panel.getByLabel('Minimum following')).toHaveValue('');
+  await expect(panel.getByLabel('Maximum following')).toHaveValue('');
+  await visible([101, 105], [102, 103, 104]);
+});
+
+test('keeps hiding when most posts are out of range, but keeps their space', async () => {
+  flood = Array.from({ length: 350 }, (_, i) => ({ id: String(1000 + i), handle: `t${i}`, text: 'x', followers: 1, following: 1 }));
+  await x.evaluate((u) => (window as any).load(u), `${url}?page=2`);
+  await expect(x.locator('#p1349')).toBeAttached();
+  await visible([101], [1000, 1349]);
+  const height = (id: number) => x.locator(`#p${id}`).evaluate((e) => e.getBoundingClientRect().height);
+  expect(await height(1000)).toBe(0);
+  expect(await height(1349)).toBeGreaterThan(0);
+  await expect(x.getByText('Only 2 of 357 posts fit. Try a lower followers minimum.')).toBeVisible();
+  await x.bringToFront();
+  await expect(panel.getByText('Stopped looking for more posts')).toBeVisible();
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await x.evaluate((dark) => { document.body.style.cssText = dark ? 'background:#000;color:#fff' : ''; }, colorScheme === 'dark');
+    await x.screenshot({ path: `test-results/notice-${colorScheme}.png`, clip: { x: 0, y: 0, width: 1280, height: 180 } });
+  }
+  await x.getByRole('button', { name: 'Look for more' }).click();
+  await expect.poll(() => height(1349)).toBe(0);
+  await expect(x.getByRole('button', { name: 'Look for more' })).toBeHidden();
+  await expect(panel.getByText('Stopped looking for more posts')).toBeHidden();
+  await visible([101], [1000, 1349]);
+});
+
+test('holds the post you are reading in place when posts above it change', async () => {
+  // Every other post is tiny, so half of what is above comes and goes.
+  flood = Array.from({ length: 60 }, (_, i) => ({ id: String(1000 + i), handle: `t${i}`, text: 'x', followers: i % 2 ? 900 : 1, following: 1 }));
+  await x.evaluate((u) => (window as any).load(u), `${url}?page=2`);
+  await expect(x.locator('#p1059')).toBeAttached();
+  // Like X: rows are placed by script a little later, and the browser does not correct the scroll.
+  await x.evaluate(() => {
+    const list = document.getElementById('list')!;
+    document.documentElement.style.overflowAnchor = 'none';
+    list.style.cssText = 'position:relative;height:20000px';
+    const layout = () => {
+      let y = 0;
+      for (const row of list.children as any) {
+        row.style.cssText = `position:absolute;height:120px;top:${y}px`;
+        y += row.offsetHeight;
+      }
+      setTimeout(layout, 50);
+    };
+    layout();
+    // The topmost post in view
+    document.getElementById('p1031')!.scrollIntoView();
+    scrollBy(0, -50);
+  });
+  const top = () => x.locator('#p1031').evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  await x.waitForTimeout(200);
+  const start = await top();
+  await x.bringToFront();
+  const save = (minFollowers: number) => panel.evaluate((n) => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: n } }), minFollowers);
+  for (const min of [0, 300]) {
+    await save(min);
+    await expect(x.locator('#p1030')).toBeVisible({ visible: !min });
+    await x.waitForTimeout(700);
+    expect(Math.abs((await top()) - start)).toBeLessThanOrEqual(2);
+  }
+});
+
+test('does not flash the looking message when a fitting post follows soon', async () => {
+  await x.evaluate(() => {
+    const box = document.querySelector('feed-cockpit-notice')!.shadowRoot!.querySelector('div')!;
+    (window as any).shown = 0;
+    new MutationObserver(() => box.hidden || (window as any).shown++).observe(box, { attributes: true, attributeFilter: ['hidden'] });
+  });
+  const misses = Array.from({ length: 20 }, (_, i) => ({ id: String(1000 + i), handle: `t${i}`, text: 'x', followers: 1, following: 1 }));
+  flood = misses;
+  await x.evaluate((u) => (window as any).load(u), `${url}?page=2`);
+  await expect(x.locator('#p1019')).toBeAttached();
+  flood = [{ id: '2000', handle: 'fits', text: 'x', followers: 900, following: 1 }];
+  await x.evaluate((u) => (window as any).load(u), `${url}?page=2`);
+  await visible([2000], [1000]);
+  await x.waitForTimeout(1_500);
+  expect(await x.evaluate(() => (window as any).shown)).toBe(0);
+});
+
+test('says it is looking when many posts in a row do not fit, then goes quiet', async () => {
+  flood = Array.from({ length: 40 }, (_, i) => ({ id: String(1000 + i), handle: `t${i}`, text: 'x', followers: 1, following: 1 }));
+  await x.evaluate((u) => (window as any).load(u), `${url}?page=2`);
+  const message = x.getByText('Looking for posts that fit… 2 found, 47 checked');
+  await expect(message).toBeVisible();
+  await expect(x.getByRole('button', { name: 'Look for more' })).toBeHidden();
+  await expect(message).toBeHidden({ timeout: 6_000 });
+  // Lists are never filtered, so they never show it.
+  await x.locator('#list1').click();
+  await expect(x.locator('feed-cockpit-notice').getByRole('status')).toBeHidden();
+});
+
+test('warns when the page is not recognised', async () => {
+  await x.bringToFront();
+  await x.goto('https://x.com/home?layout=unknown');
+  await expect(panel.getByRole('status')).toContainText("Can't", { timeout: 15_000 });
+});
+
+test('refreshes open X pages after the extension is updated, and stays on For You', async () => {
+  // Like X, the next load opens on Following.
+  await x.addInitScript(() => addEventListener('DOMContentLoaded', () => document.getElementById('following')?.click()));
+  await visible([101], [102]);
+  await x.evaluate(() => ((window as any).before = true));
+  // Without developer mode, Chrome turns an unpacked extension off when it reloads.
+  const settings = await context.newPage();
+  await settings.goto('chrome://extensions');
+  await settings.evaluate(() => (globalThis as any).chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }));
+  await x.bringToFront();
+  await panel.evaluate(() => (globalThis as any).chrome.runtime.reload()).catch(() => {});
+  await expect.poll(() => x.evaluate(() => (window as any).before).catch(() => true), { timeout: 15_000 }).toBeUndefined();
+  await visible([101, 105], [102, 103, 104]);
+  await expect(x.locator('#foryou')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('panel accepts short numbers, ignores nonsense, and says what is shown', async () => {
+  await panel.setViewportSize({ width: 360, height: 800 });
+  await fill('Minimum followers', '300');
+  await fill('Maximum followers', '1k');
+  await fill('Maximum following', '2,000');
+  await fill('Minimum likes', '10');
+  await fill('Maximum likes', '500');
+  await expect(panel.getByRole('heading', { level: 1 })).toHaveText('Showing posts with 10 to 500 likes from accounts with 300 to 1,000 followers, following at most 2,000.');
+  await fill('Maximum followers', 'abc');
+  await expect(panel.getByLabel('Maximum followers')).toHaveValue('1,000');
+  await x.bringToFront();
+  await expect(panel.getByText(/posts shown on For You/)).toBeVisible();
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await panel.emulateMedia({ colorScheme });
+    await panel.screenshot({ path: `test-results/panel-${colorScheme}.png` });
+  }
+});
+
+test('dragging a slider sets the range and updates the feed', async () => {
+  await x.evaluate(() => ((window as any).before = true));
+  await panel.bringToFront();
+  await panel.setViewportSize({ width: 360, height: 640 });
+  const upper = (await panel.getByLabel('Followers, upper end').boundingBox())!;
+  const y = upper.y + upper.height / 2;
+  const at = (count: number) => upper.x + 11 + (upper.width - 22) * (Math.log10(count / 10) / 5);
+  // From 200,000 down to about 600 followers.
+  await panel.mouse.move(at(200_000), y);
+  await panel.mouse.down();
+  await panel.mouse.move(at(600), y, { steps: 8 });
+  await panel.mouse.up();
+  await expect(panel.getByLabel('Maximum followers')).toHaveValue(/^(5[6-9]0|6[0-4]0)$/);
+  // The lower end cannot be dragged past the upper one.
+  await panel.mouse.move(at(300), y);
+  await panel.mouse.down();
+  await panel.mouse.move(at(100_000), y, { steps: 8 });
+  await panel.mouse.up();
+  await expect(panel.getByRole('heading', { level: 1 })).toContainText('exactly');
+  await visible([], [101, 102, 103, 104, 105]);
+  expect(await x.evaluate(() => (window as any).before)).toBe(true);
+});
+
+for (const layout of ['', '?layout=new'])
+  test(`hides ads and posts outside the likes range ${layout}`, async () => {
+    if (layout) await x.goto(`https://x.com/home${layout}`);
+    await visible([101, 105], [106]);
+    await panel.getByRole('switch', { name: 'Hide ads' }).uncheck();
+    await visible([101, 105, 106], [102]);
+    await fill('Minimum likes', '10');
+    await visible([101, 106], [102, 105]);
+    await fill('Maximum likes', '50');
+    await visible([101], [102, 105, 106]);
+  });
+
+test('counts posts on the open feed', async () => {
+  await x.bringToFront();
+  await expect(panel.getByText('2 of 7 posts shown on For You')).toBeVisible();
+  await x.locator('#following').click();
+  await expect(panel.getByText('2 of 7 posts shown on Following')).toBeVisible();
+  await x.locator('#list1').click();
+  await expect(panel.getByText('This page is not filtered')).toBeVisible();
+  await panel.bringToFront();
+  await expect(panel.getByText('Open Twitter in this window to start')).toBeVisible();
+});
+
+test('filters can be used on their own, and keep their numbers when off', async () => {
+  await fill('Minimum likes', '10');
+  await visible([101], [102, 103, 104, 105]);
+  await panel.getByRole('switch', { name: 'Filter by followers' }).uncheck();
+  // Only likes counts now.
+  await visible([101, 102, 103, 104], [105]);
+  await expect(panel.getByRole('heading', { level: 1 })).toHaveText('Showing posts with at least 10 likes from everyone.');
+  await expect(panel.getByLabel('Minimum followers')).toHaveCount(0);
+  await panel.setViewportSize({ width: 360, height: 800 });
+  await x.bringToFront();
+  await expect(panel.getByText(/posts shown on For You/)).toBeVisible();
+  await panel.emulateMedia({ colorScheme: 'dark' });
+  await panel.screenshot({ path: 'test-results/panel-one-filter.png' });
+  await panel.getByRole('switch', { name: 'Filter by followers' }).check();
+  await expect(panel.getByLabel('Minimum followers')).toHaveValue('300');
+  await visible([101], [102, 103, 104, 105]);
+});
+
+for (const layout of ['', '?layout=new'])
+  test(`articles only hides everything else on both feeds ${layout}`, async () => {
+    if (layout) await x.goto(`https://x.com/home${layout}`);
+    await visible([101], [107]);
+    const toggle = panel.getByRole('switch', { name: 'Articles only' });
+    await toggle.check();
+    await visible([107], [101, 102, 103, 104, 105, 106]);
+    await expect(panel.getByRole('heading', { level: 1 })).toHaveText('Showing only X articles, from everyone.');
+    await expect(panel.getByLabel('Minimum followers')).toHaveCount(0);
+    await x.getByRole('tab', { name: 'Following' }).click();
+    await visible([107], [101, 102, 103, 104, 105, 106]);
+    if (!layout) {
+      await panel.setViewportSize({ width: 360, height: 640 });
+      await panel.emulateMedia({ colorScheme: 'dark' });
+      await x.bringToFront();
+      await expect(panel.getByText('1 of 7 posts shown on Following')).toBeVisible();
+      await panel.screenshot({ path: 'test-results/panel-articles.png' });
+    }
+    await toggle.uncheck();
+    await expect(panel.getByLabel('Minimum followers')).toHaveValue('300');
+    await visible([101], [102, 107]);
+  });
+
+test('panel looks right with a busy feed', async () => {
+  // Skewed like a real feed: many small accounts, a few huge ones.
+  flood = Array.from({ length: 90 }, (_, i) => {
+    const r = (k: number) => (i * k) % 1;
+    return { id: `${3000 + i}`, handle: `u${i}`, text: 'post', followers: Math.round(10 ** (1.6 + (r(0.618) + r(0.414)) * 1.8)),
+      has: ([undefined, 'image', 'quote', 'link', 'image', undefined] as const)[i % 6], following: Math.round(10 ** (1.5 + (r(0.755) + r(0.57)) * 1.1)), likes: Math.round(10 ** (r(0.33) * r(0.81) * 4)) };
+  });
+  await fill('Maximum followers', '3,000');
+  await fill('Minimum likes', '2');
+  await expect(x.locator('#p103')).toBeHidden();
+  await x.evaluate(() => (window as any).load('/i/api/graphql/abc/HomeTimeline?page=2'));
+  await expect(x.locator('#p3089')).toBeAttached();
+  await x.bringToFront();
+  await panel.setViewportSize({ width: 360, height: 960 });
+  await expect(panel.getByText(/of 97 posts shown on For You/)).toBeVisible();
+  await expect(panel.locator('.bird')).toHaveCount(48);
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await panel.emulateMedia({ colorScheme });
+    await panel.evaluate(() => scrollTo(0, 0));
+    await panel.waitForTimeout(500);
+    await panel.screenshot({ path: `test-results/busy-${colorScheme}.png` });
+  }
+  await panel.setViewportSize({ width: 360, height: 1120 });
+  await panel.getByRole('button', { name: 'Links' }).click();
+  await panel.evaluate(() => scrollTo(0, 0));
+  await panel.emulateMedia({ colorScheme: 'dark' });
+  await panel.waitForTimeout(500);
+  await panel.screenshot({ path: 'test-results/busy-all.png' });
+  for (const name of ['Filter by followers', 'Filter by following', 'Filter by likes', 'Hide ads'])
+    await panel.getByRole('switch', { name }).uncheck();
+  await panel.getByRole('button', { name: 'Links' }).click();
+  await expect(x.locator('#p103')).toBeVisible();
+  await x.evaluate(() => (window as any).load('/i/api/graphql/abc/HomeTimeline?page=2'));
+  await expect(panel.getByText('97 of 97 posts shown on For You')).toBeVisible();
+  await panel.emulateMedia({ colorScheme: 'dark' });
+  await panel.setViewportSize({ width: 360, height: 700 });
+  await panel.waitForTimeout(500);
+  await panel.screenshot({ path: 'test-results/busy-off.png' });
+});
+
+for (const layout of ['', '?layout=new'])
+  test(`shows any mix of text, image, link and quote posts ${layout}`, async () => {
+    if (layout) await x.goto(`https://x.com/home${layout}`);
+    // Leaves out the tiny account that shares a thread with the first post.
+    await fill('Minimum followers', '15');
+    await fill('Maximum followers', '');
+    const type = (name: string) => panel.getByRole('button', { name });
+    await visible([101, 103, 104, 105], []); // an image, a link, a quote and text
+    await type('Quotes').click();
+    await visible([101, 103, 105], [104]);
+    await type('Links').click();
+    await visible([101, 105], [103]);
+    await type('Images and videos').click();
+    await visible([105], [101, 103]);
+    await type('Text only').click({ force: true }); // the last one stays on
+    await expect(type('Text only')).toHaveAttribute('aria-pressed', 'true');
+    await type('Links').click();
+    await type('Text only').click();
+    await visible([103], [101, 105]);
+    await type('Quotes').click();
+    await type('Links').click();
+    await visible([104], [101, 103, 105]);
+  });
+
+for (const layout of ['', '?layout=new'])
+  test(`never shows a hidden post, not even for one frame, and always decides the same ${layout}`, async () => {
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const w = window as any;
+      w.flashed = [];
+      w.frames = 0;
+      const look = () => {
+        w.frames++;
+        for (const id of [102, 103, 104, 106, 107]) {
+          const el = document.getElementById(`p${id}`);
+          if (el && (el as HTMLElement).offsetHeight > 0 && el.checkVisibility({ visibilityProperty: true })) w.flashed.push(id);
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    for (let i = 0; i < 8; i++) {
+      await page.goto(`https://x.com/home${layout}`);
+      await expect(page.locator('#p101')).toBeVisible();
+      await expect(page.locator('#p105')).toBeVisible();
+      await page.waitForTimeout(100);
+      expect(await page.evaluate(() => (window as any).frames)).toBeGreaterThan(3);
+      expect(await page.evaluate(() => (window as any).flashed)).toEqual([]);
+    }
+  });
+
+test('a post stays put when X sends new counts for it', async () => {
+  await visible([101, 105], [102]);
+  await x.evaluate((u) => fetch(u).then((r) => r.text()), `${url}?page=3`);
+  await x.evaluate(() => document.body.append(document.createElement('i')));
+  await x.waitForTimeout(300);
+  await visible([101, 105], [102]);
+});
+
+test('checks again when X reuses a box for another post', async () => {
+  await x.goto('https://x.com/home?layout=new');
+  await visible([105], []);
+  const reuse = (handle: string, id: number) =>
+    x.locator('#p105 [role=article]').evaluate((el, [h, n]) => {
+      el.querySelector('a')!.setAttribute('href', `/${h}`);
+      el.setAttribute('data-href', `/${h}/status/${n}`);
+    }, [handle, id] as const);
+  await reuse('huge', 103);
+  await visible([], [105]);
+  await reuse('goodfit', 101);
+  await visible([105], []);
+});

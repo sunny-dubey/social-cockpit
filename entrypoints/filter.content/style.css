@@ -1,0 +1,7 @@
+[data-feed-cockpit-hidden='gone'] { display: none !important; }
+/* Keeps its height, so X does not rush to load more posts. */
+[data-feed-cockpit-hidden='space'], [data-feed-cockpit-hidden='space'] * { visibility: hidden !important; }
+/* While a new setting is being applied. */
+[role='article'][data-href*='/status/'], article[data-testid='tweet'] { transition: opacity 0.15s; }
+[data-feed-cockpit-busy] :is([role='article'][data-href*='/status/'], article[data-testid='tweet']) { opacity: 0.35; }
+[data-feed-cockpit-busy] [role='article'] [role='article'] { opacity: 1; }

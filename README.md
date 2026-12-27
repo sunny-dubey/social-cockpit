@@ -1,8 +1,8 @@
-# Feed Cockpit
+# Social Cockpit
 
 **A browser-only control panel for Twitter (X).** You decide whose posts you see, by how many followers they have and how many accounts they follow.
 
-Twitter shows you whoever its algorithm picks. Feed Cockpit adds the control it leaves out: set a minimum, a maximum, or both, and posts from everyone else disappear from your For You and Following tabs. That includes people you follow.
+Twitter shows you whoever its algorithm picks. Social Cockpit adds the control it leaves out: set a minimum, a maximum, or both, and posts from everyone else disappear from your For You and Following tabs. That includes people you follow.
 
 You can also set a minimum and maximum number of likes, pick which posts you want (text only, images and videos, links, quotes, or any mix), and hide ads. Each filter has its own switch, so you can use one alone or combine them.
 
@@ -23,7 +23,7 @@ Works on desktop Chrome 116 or later. Other Chromium browsers may work but are u
 1. Download the `chrome` zip from this repository's Releases page and unzip it. Keep the folder, because Chrome loads the extension from it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the unzipped folder.
-4. The first time, refresh any open X tabs. Then click the Feed Cockpit icon to open the panel.
+4. The first time, refresh any open X tabs. Then click the Social Cockpit icon to open the panel.
 
 ## Good to know
 

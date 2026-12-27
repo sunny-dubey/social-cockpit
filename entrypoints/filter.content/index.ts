@@ -11,10 +11,10 @@ import { createNotice, type Notice } from './notice';
 
 type How = 'gone' | 'space'; // 'space' hides a post but keeps its height
 
-const HIDDEN = 'data-feed-cockpit-hidden';
-const BUSY = 'data-feed-cockpit-busy';
+const HIDDEN = 'data-social-cockpit-hidden';
+const BUSY = 'data-social-cockpit-busy';
 const MAX_REMOVED_PER_MINUTE = 300;
-const RETURN_KEY = 'feed-cockpit:return-to-for-you';
+const RETURN_KEY = 'social-cockpit:return-to-for-you';
 // Gathers quick changes, so the feed changes once and not post by post.
 const APPLY_DELAY_MS = 350;
 // This many hidden posts in a row count as searching, until no new post has come for a while.

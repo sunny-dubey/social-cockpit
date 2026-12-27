@@ -31,7 +31,7 @@ function say(notice: Notice): string {
 
 /** The message over the feed. It lives in a shadow root, so X's styles and our own observer never see it. */
 export function createNotice(onMore: () => void) {
-  const host = document.createElement('feed-cockpit-notice');
+  const host = document.createElement('social-cockpit-notice');
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${STYLE}</style><div role="status" hidden><svg viewBox="-12 -9 24 16" aria-hidden="true"><path d="${BIRD}"/></svg><span></span><button type="button">Look for more</button></div>`;
   const box = root.querySelector('div')!;

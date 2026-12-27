@@ -174,7 +174,7 @@ export function suggestChange(posts: PostFacts[], range: Range): string | null {
 }
 
 /** What the panel asks the open X page for. */
-export const COUNT_REQUEST = 'feed-cockpit:count';
+export const COUNT_REQUEST = 'social-cockpit:count';
 export interface LiveCount {
   /** null when the page you are on is not filtered */
   feed: 'for-you' | 'following' | null;

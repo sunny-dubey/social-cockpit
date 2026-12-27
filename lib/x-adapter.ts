@@ -4,7 +4,7 @@
  */
 import { addContent, type Content, type Counts } from './settings';
 
-export const READER_EVENT = 'feed-cockpit:timeline';
+export const READER_EVENT = 'social-cockpit:timeline';
 
 /** Timeline-style responses only. Messages and notifications are never read. */
 export function isTimelineUrl(url: string): boolean {

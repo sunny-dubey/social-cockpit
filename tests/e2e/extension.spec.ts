@@ -106,10 +106,10 @@ test('updates without reloading, all posts at once, and keeps your place and dra
     scrollTo(0, 40);
     // Each callback is one moment at which posts changed.
     w.moments = [];
-    new MutationObserver((all) => w.moments.push(all.length)).observe(document.querySelector('#list')!, { subtree: true, attributeFilter: ['data-feed-cockpit-hidden'] });
+    new MutationObserver((all) => w.moments.push(all.length)).observe(document.querySelector('#list')!, { subtree: true, attributeFilter: ['data-social-cockpit-hidden'] });
     w.messages = [];
-    const box = document.querySelector('feed-cockpit-notice')!.shadowRoot!.querySelector('div')!;
-    new MutationObserver(() => w.messages.push([box.hidden, box.querySelector('span')!.textContent, document.documentElement.hasAttribute('data-feed-cockpit-busy')]))
+    const box = document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('div')!;
+    new MutationObserver(() => w.messages.push([box.hidden, box.querySelector('span')!.textContent, document.documentElement.hasAttribute('data-social-cockpit-busy')]))
       .observe(box, { attributes: true, attributeFilter: ['hidden'] });
   });
   await panel.evaluate(async () => {
@@ -122,7 +122,7 @@ test('updates without reloading, all posts at once, and keeps your place and dra
   expect(seen.moments).toHaveLength(1);
   expect(seen.messages[0]).toEqual([false, 'Updating your feed…', true]);
   expect(seen.messages.at(-1)[0]).toBe(true);
-  await expect(x.locator('html')).not.toHaveAttribute('data-feed-cockpit-busy');
+  await expect(x.locator('html')).not.toHaveAttribute('data-social-cockpit-busy');
   expect([seen.before, seen.top]).toEqual([true, 40]);
   await expect(x.getByText('my draft')).toBeVisible();
 });
@@ -226,7 +226,7 @@ test('holds the post you are reading in place when posts above it change', async
 
 test('does not flash the looking message when a fitting post follows soon', async () => {
   await x.evaluate(() => {
-    const box = document.querySelector('feed-cockpit-notice')!.shadowRoot!.querySelector('div')!;
+    const box = document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('div')!;
     (window as any).shown = 0;
     new MutationObserver(() => box.hidden || (window as any).shown++).observe(box, { attributes: true, attributeFilter: ['hidden'] });
   });
@@ -250,7 +250,7 @@ test('says it is looking when many posts in a row do not fit, then goes quiet', 
   await expect(message).toBeHidden({ timeout: 6_000 });
   // Lists are never filtered, so they never show it.
   await x.locator('#list1').click();
-  await expect(x.locator('feed-cockpit-notice').getByRole('status')).toBeHidden();
+  await expect(x.locator('social-cockpit-notice').getByRole('status')).toBeHidden();
 });
 
 test('warns when the page is not recognised', async () => {

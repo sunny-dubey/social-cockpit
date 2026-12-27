@@ -29,7 +29,7 @@ Works on desktop Chrome 116 or later. Other Chromium browsers may work but are u
 
 - It works on desktop, not in the X phone app. Lists, search and profiles are not filtered.
 - Changing a filter updates the posts already on the page all at once, without a reload, so you keep your place and any unsent post.
-- After you update the extension, open X feeds refresh by themselves within a few seconds, unless you have an unsent post.
+- After you update the extension, open X feeds refresh by themselves within a few seconds. If you are on another page or have an unsent post, that waits until you are back on the feed and the post is sent or cleared.
 - When few posts fit, a message on the feed shows how many were checked. After 300 hidden posts in a minute it stops, so X doesn't keep loading pages, suggests a change, and gives you a **Look for more** button. Below the last loaded posts you may see blank space until you press it.
 - It reads responses X's page already asked for, and never likes, follows, posts, or sends its own requests to X. It isn't affiliated with or supported by X Corp., so use it at your own judgment.
 - Likes and followers are read once, when a post loads, so posts don't come and go while you read. Refresh for new numbers.

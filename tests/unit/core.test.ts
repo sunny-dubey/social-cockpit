@@ -3,9 +3,9 @@ import { createPacer } from '../../lib/pacer';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('wxt/browser', () => ({ browser: {} }));
 import { DEFAULT_RANGE, describeRange, inRange, parseCount, shouldShow, suggestChange, typesOf, type Range } from '../../lib/settings';
-import { spread, toCount, toPosition } from '../../lib/scale';
+import { nudge, spread, toCount, toPosition } from '../../lib/scale';
 import { isTimelineUrl, readTimeline } from '../../lib/x-adapter';
-import { newTimeline, timeline, type FakePost } from '../fixtures';
+import { newTimeline, timeline, tweet, type FakePost } from '../fixtures';
 
 const p: FakePost = { id: '1', handle: 'Alice', text: 'hi', followers: 443, following: 2 };
 const read = (data: unknown) => readTimeline(JSON.stringify(data));
@@ -60,6 +60,18 @@ describe('likes and ads', () => {
       expect([...r.likes].sort()).toEqual([['1', 7], ['2', 0]]);
       expect([...r.ads]).toEqual(['2']);
     }
+  });
+});
+
+describe('posts X wraps', () => {
+  it('reads one that does not say it is a post', () => {
+    const { __typename, ...inner } = tweet({ ...p, likes: 90, article: 'own', has: 'image' });
+    const r = read({ tweet_results: { result: { __typename: 'TweetWithVisibilityResults', tweet: inner } }, promotedMetadata: {} });
+    expect(r.likes.get('1')).toBe(90);
+    expect(r.articles.get('1')).toBe(true);
+    expect(r.contents.get('1')?.media).toBe(true);
+    expect(r.accounts.get('alice')?.followers).toBe(443);
+    expect([...r.ads]).toEqual(['1']);
   });
 });
 
@@ -179,10 +191,26 @@ describe('panel', () => {
   });
   it('maps slider positions to tidy counts and back', () => {
     const scale = { bottom: 10, top: 1e6 };
-    expect([0, 20, 40, 60, 80, 100].map((x) => toCount(x, scale))).toEqual([null, 100, 1_000, 10_000, 100_000, null]);
+    expect([0, 20, 40, 60, 80, 100].map((x) => toCount(x, scale, 'low'))).toEqual([null, 100, 1_000, 10_000, 100_000, 1e6]);
+    expect([0, 100].map((x) => toCount(x, scale, 'high'))).toEqual([10, null]);
     expect(toPosition(1_000, scale)).toBeCloseTo(40);
     expect([toPosition(0, scale), toPosition(9e9, scale)]).toEqual([0, 100]);
-    expect(toCount(29.6, scale)).toBe(300);
+    expect(toCount(29.6, scale, 'low')).toBe(300);
+  });
+  it('moves the count with every arrow key press, up to the ends of the track', () => {
+    const scale = { bottom: 1, top: 1e5 };
+    for (const [end, by, edge] of [['low', 1, 1e5], ['high', -1, 1]] as const) {
+      let count = nudge(null, by, scale, end);
+      for (let i = 0; i < 200 && count !== edge; i++) {
+        const next = nudge(count, by, scale, end)!;
+        expect((next - count!) * by).toBeGreaterThan(0);
+        count = next;
+      }
+      expect(count).toBe(edge);
+      expect(nudge(count, by, scale, end)).toBe(edge);
+    }
+    expect(nudge(1, -1, scale, 'low')).toBeNull();
+    expect(nudge(1e5, 1, scale, 'high')).toBeNull();
   });
   it('shows where counts fall on the slider', () => {
     const scale = { bottom: 10, top: 1e6 };

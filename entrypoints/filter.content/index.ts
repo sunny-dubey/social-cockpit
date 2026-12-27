@@ -1,18 +1,22 @@
 import './style.css';
+import { browser } from 'wxt/browser';
+import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createFacts } from '../../lib/facts';
 import { createPacer } from '../../lib/pacer';
 import {
-  currentFeed, findPosts, hasDraft, openForYou, READER_EVENT, readMe, readTimeline, type ShownPost,
+  currentFeed, findNewPosts, findPlaceholder, findPosts, hasDraft, openForYou, READER_EVENT, readMe, readTimeline, type ShownPost,
 } from '../../lib/x-adapter';
 import {
   COUNT_REQUEST, DEFAULT_RANGE, loadRange, onRange, sameRange, shouldShow, suggestChange, type LiveCount, type MetPost, type PostFacts, type Range,
 } from '../../lib/settings';
-import { createNotice, type Notice } from './notice';
+import { createNotice, type Notice, type Room } from './notice';
 
 type How = 'gone' | 'space'; // 'space' hides a post but keeps its height
 
 const HIDDEN = 'data-social-cockpit-hidden';
 const BUSY = 'data-social-cockpit-busy';
+const STRETCH = 'data-social-cockpit-stretch';
+const FEED = 'data-social-cockpit-feed';
 const MAX_REMOVED_PER_MINUTE = 300;
 const RETURN_KEY = 'social-cockpit:return-to-for-you';
 // Gathers quick changes, so the feed changes once and not post by post.
@@ -20,11 +24,34 @@ const APPLY_DELAY_MS = 350;
 // This many hidden posts in a row count as searching, until no new post has come for a while.
 const SEARCH_AFTER = 10;
 const SEARCH_QUIET_MS = 2_500;
+// After this many posts with none that fit, say which filter is in the way, so the feed is never just empty.
+const EMPTY_AFTER = 50;
 // The message waits a moment, and then stays long enough to read, so it never just flashes.
 const SEARCH_WAIT_MS = 500;
 const SEARCH_STAY_MS = 1_500;
+// X loads more only when the end of its list comes near, or posts are added. When the few posts that fit all fit on
+// the screen, neither happens again. Making the last row tall for a moment moves the end away and back.
+const NUDGE_AFTER_MS = 1_500; // without a new post; longer after each try that brings nothing
+const NUDGE_FOR_MS = 200;
+const FAST_NUDGES = 4;
+// When those bring nothing, X has run out for now. It keeps being asked, but gently, as new posts can always arrive.
+const SLOW_NUDGE_MS = 10_000;
+const SLOWEST_NUDGE_MS = 30_000;
+// After a pause for loading a lot at once, go on by itself if you are still waiting for posts.
+const REST_MS = 30_000;
+const OPEN_NEW_EVERY_MS = 3_000;
+const NEAR_END_SCREENS = 1.75; // X's own number
+// The sky needs this much empty feed. With less, X's own loading sign is enough.
+const MIN_ROOM = 150;
+// On a phone, X's own bar covers the bottom of the screen.
+const PHONE_WIDTH = 500;
+const PHONE_BAR = 60;
+// X first puts a new row far down the page, and moves it up a moment later. The sky waits for that.
+const ROOM_STAYS_MS = 400;
 // X moves its rows over several frames after posts change.
 const HOLD_MS = 600;
+// Working out the tip goes through every post met, which adds up on a long scroll.
+const TIP_EVERY_MS = 1_000;
 const RETURN_WINDOW_MS = 8_000;
 const HEALTH_CHECK_MS = 5_000;
 const REFRESH_RETRY_MS = 1_000;
@@ -46,9 +73,15 @@ export default defineContentScript({
     let me: string | undefined;
     // Posts met on the current feed since it was opened or the settings changed.
     const met = new Map<string, { post: MetPost; facts: PostFacts }>();
+    let shownCount = 0; // how many of them are showing
+    let tip: { at: number; text: string } | undefined;
     let missed = 0; // hidden posts since the last one that fit
     let lastNew = 0;
     let updating = false;
+    let nudges = 0; // since the last new post
+    let lastNudge = 0;
+    let pausedAt = 0;
+    let lastOpened = 0;
     let searchSince = 0;
     let searchShown = 0; // when the message appeared, 0 while it is away
     let metFeed: LiveCount['feed'] = null;
@@ -66,22 +99,59 @@ export default defineContentScript({
     /** Starts counting, and looking, from the beginning. */
     const startOver = () => {
       met.clear();
-      missed = searchSince = searchShown = 0;
+      shownCount = 0;
+      tip = undefined;
+      missed = searchSince = searchShown = nudges = pausedAt = 0;
       pacer.reset();
     };
 
-    const shownCount = () => [...met.values()].filter((m) => m.post.shown).length;
-    const currentNotice = (): Notice | null => {
-      if (!ready || !metFeed) return null;
-      if (updating) return { kind: 'updating' };
-      const counts = { found: shownCount(), checked: met.size };
-      if (pacer.paused()) return { kind: 'paused', ...counts, tip: suggestChange([...met.values()].map((m) => m.facts), range) };
+    let hadRoom = false;
+    let lastRoom: { at: number; room: Room } | undefined;
+    /** The empty part of the feed below the last post that shows, if there is enough of it. Only in X's rebuilt layout. */
+    const findRoom = (): Room | null => {
+      const placeholder = findPlaceholder(document);
+      const list = placeholder ?? document.querySelector(`li[${HIDDEN}]`)?.parentElement;
+      // Menus and windows open over the feed.
+      if (!metFeed || !list || document.querySelector('[role="dialog"], [role="menu"]')) return null;
+      const { left, width, top: start } = list.getBoundingClientRect();
+      // A row being stretched still ends where its post does.
+      const end = (row: Element) => ((row.hasAttribute(STRETCH) && row.firstElementChild) || row).getBoundingClientRect().bottom;
+      const top = placeholder ? start : [...list.children].reduce((low, row) => (row.hasAttribute(HIDDEN) ? low : Math.max(low, end(row))), start);
+      const tabs = document.querySelector('[role="tablist"]')?.getBoundingClientRect().bottom ?? 0;
+      const now = performance.now();
+      const height = innerHeight - (innerWidth < PHONE_WIDTH ? PHONE_BAR : 0) - top;
+      if (top >= tabs && height >= MIN_ROOM) lastRoom = { at: now, room: { left, top, width, height } };
+      return lastRoom && now - lastRoom.at < ROOM_STAYS_MS ? lastRoom.room : null;
+    };
+    const currentTip = () => {
       const now = Date.now();
-      const searching = missed >= SEARCH_AFTER && now - lastNew < SEARCH_QUIET_MS;
+      if (!tip || now - tip.at >= TIP_EVERY_MS) {
+        const change = suggestChange([...met.values()].map((m) => m.facts), range);
+        tip = { at: now, text: change ?? (range.articlesOnly ? 'Articles are rare. Turn off Articles only to see the rest.' : 'Try turning off a filter.') };
+      }
+      return tip.text;
+    };
+    const currentNotice = (): Notice | null => {
+      if (!metFeed) return null;
+      if (findPlaceholder(document)) return findRoom() && { kind: 'loading' };
+      if (!ready) return null;
+      if (updating) return { kind: 'updating' };
+      const counts = { found: shownCount, checked: met.size };
+      const room = !!findRoom();
+      if (pacer.paused() && !room) return { kind: 'paused', ...counts, tip: currentTip() };
+      if (!shownCount && met.size >= EMPTY_AFTER) return { kind: 'empty', checked: met.size, tip: currentTip() };
+      const now = Date.now();
+      if (room && (pacer.paused() || nudges >= FAST_NUDGES)) {
+        // Say how it is going, unless most posts fit and this is simply the end of the feed.
+        return shownCount * 5 < met.size ? { kind: 'few', ...counts, tip: currentTip() } : null;
+      }
+      const searching = (missed >= SEARCH_AFTER && now - lastNew < SEARCH_QUIET_MS) || room;
+      if (hadRoom && !room) searchShown = 0; // posts have filled the sky's place
+      hadRoom = room;
       searchSince = searching ? searchSince || now : 0;
       if (searching && now - searchSince >= SEARCH_WAIT_MS) searchShown ||= now;
       else if (!searching && now - searchShown >= SEARCH_STAY_MS) searchShown = 0;
-      return searchShown ? { kind: 'searching', ...counts } : null;
+      return searchShown ? { kind: 'searching' } : null;
     };
     /** The posts you can see, from the top. */
     const inView = () =>
@@ -117,10 +187,14 @@ export default defineContentScript({
       };
       step();
     };
-    const notice = createNotice(() => holdPlace(() => {
+    const lookForMore = () => holdPlace(() => {
       pacer.reset();
+      tip = undefined;
+      nudges = pausedAt = 0;
       scan();
-    }));
+      nudge();
+    });
+    const notice = createNotice(lookForMore, findRoom);
     let noticeTimer: number | undefined;
     const updateNotice = () => {
       notice.show(currentNotice());
@@ -133,7 +207,9 @@ export default defineContentScript({
       const feed = currentFeed(location.pathname, document);
       if (feed !== metFeed) {
         startOver();
+        lastRoom = undefined;
         metFeed = feed;
+        document.documentElement.toggleAttribute(FEED, !!feed);
       }
       if (feed) {
         me = readMe(document) ?? me;
@@ -146,7 +222,9 @@ export default defineContentScript({
           if (ready && !met.has(key)) {
             missed = how ? missed + 1 : 0;
             lastNew = Date.now();
+            nudges = 0;
           }
+          if (ready) shownCount += Number(!how) - Number(met.get(key)?.post.shown ?? false);
           if (ready) met.set(key, { post: { shown: !how, likes: about.likes, content: about.content, ...about.author }, facts: about });
           if (how) failed.push({ ...shown, how });
           else keep.add(shown.cell);
@@ -161,6 +239,38 @@ export default defineContentScript({
       for (const [el, how] of hide) if (el.getAttribute(HIDDEN) !== how) el.setAttribute(HIDDEN, how);
       updateNotice();
     };
+
+    /** Gets X to load more when hiding posts has left too little to scroll. */
+    const nudge = () => {
+      const { scrollHeight } = document.documentElement;
+      if (!ready || !metFeed || updating || pacer.paused() || document.hidden) return;
+      if (scrollHeight - scrollY - innerHeight > innerHeight * NEAR_END_SCREENS) return;
+      const row = [...document.querySelectorAll(`li[${HIDDEN}='gone']`)].at(-1)?.parentElement?.lastElementChild;
+      const now = Date.now();
+      const wait = nudges < FAST_NUDGES ? NUDGE_AFTER_MS * (nudges + 1) : Math.min(SLOW_NUDGE_MS * (nudges - FAST_NUDGES + 1), SLOWEST_NUDGE_MS);
+      if (!row || now - Math.max(lastNew, lastNudge) < wait) return;
+      nudges++;
+      lastNudge = now;
+      row.setAttribute(STRETCH, '');
+      ctx.setTimeout(() => row.removeAttribute(STRETCH), NUDGE_FOR_MS);
+    };
+    /** While you wait for posts, does what you would do: opens the new posts X holds back, and goes on after a pause. */
+    const goOn = () => {
+      const now = Date.now();
+      pausedAt = pacer.paused() ? pausedAt || now : 0;
+      if (updating || !findRoom() || scrollY > 100) return;
+      if (pausedAt && now - pausedAt >= REST_MS) return lookForMore();
+      const button = pausedAt || now - lastOpened < OPEN_NEW_EVERY_MS ? null : findNewPosts(document);
+      if (!button) return;
+      lastOpened = now;
+      button.click();
+    };
+    ctx.setInterval(() => {
+      if (!ready || !metFeed || document.hidden) return;
+      nudge();
+      goOn();
+      updateNotice();
+    }, 500);
 
     // Say so when filtering stops working, instead of just showing everything.
     let badChecks = 0;
@@ -188,13 +298,21 @@ export default defineContentScript({
     const onMessage = (message: unknown, _sender: unknown, respond: (count: LiveCount) => void) => {
       if (message !== COUNT_REQUEST) return;
       respond({
-        feed: metFeed, warning: pacer.paused() ? WARN_PAUSED : warning,
-        shown: shownCount(), total: met.size, posts: [...met.values()].slice(-400).map((m) => m.post),
+        feed: metFeed, warning: pacer.paused() && !findRoom() ? WARN_PAUSED : warning,
+        shown: shownCount, total: met.size, posts: [...met.values()].slice(-400).map((m) => m.post),
       });
     };
     browser.runtime.onMessage.addListener(onMessage);
 
-    const observer = new MutationObserver(scan);
+    // Pictures, counts and players change all the time inside posts. Only these can change what is a post, or whose.
+    const MATTERS = '[role="status"], article, [role="article"], [role="tablist"], [role="tab"], a[href]';
+    const matters = (node: Node) => node instanceof Element && (node.matches(MATTERS) || !!node.querySelector(MATTERS));
+    let lastPath = location.pathname;
+    const observer = new MutationObserver((changes) => {
+      const moved = location.pathname !== lastPath;
+      lastPath = location.pathname;
+      if (moved || changes.some((c) => c.type === 'attributes' || [...c.addedNodes, ...c.removedNodes].some(matters))) scan();
+    });
     observer.observe(document, {
       childList: true, subtree: true, attributes: true, // X can reuse a post's box for another post, which only changes its links.
       attributeFilter: ['aria-selected', 'data-href', 'href'],
@@ -245,6 +363,8 @@ export default defineContentScript({
       observer.disconnect();
       notice.remove();
       document.documentElement.removeAttribute(BUSY);
+      document.documentElement.removeAttribute(FEED);
+      document.querySelector(`[${STRETCH}]`)?.removeAttribute(STRETCH);
       document.removeEventListener(READER_EVENT, onTimeline);
       try {
         stopWatching();

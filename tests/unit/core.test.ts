@@ -3,7 +3,7 @@ import { createPacer } from '../../lib/pacer';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('wxt/browser', () => ({ browser: {} }));
 import { DEFAULT_RANGE, describeRange, inRange, parseCount, shouldShow, suggestChange, typesOf, type Range } from '../../lib/settings';
-import { nudge, spread, toCount, toPosition } from '../../lib/scale';
+import { nudge, toCount, toPosition } from '../../lib/scale';
 import { isTimelineUrl, readTimeline } from '../../lib/x-adapter';
 import { newTimeline, timeline, tweet, type FakePost } from '../fixtures';
 
@@ -211,11 +211,6 @@ describe('panel', () => {
     }
     expect(nudge(1, -1, scale, 'low')).toBeNull();
     expect(nudge(1e5, 1, scale, 'high')).toBeNull();
-  });
-  it('shows where counts fall on the slider', () => {
-    const scale = { bottom: 10, top: 1e6 };
-    expect(spread([1, 20, 5_000, 9e9], scale, 5)).toEqual([1, 0, 0.5, 0, 0.5]);
-    expect(spread([], scale, 2)).toEqual([0, 0]);
   });
   it('describes the range in words', () => {
     const say = (r: object) => describeRange({ ...none, ...r });

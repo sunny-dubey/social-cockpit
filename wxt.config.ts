@@ -7,7 +7,7 @@ export default defineConfig({
     name: 'Social Cockpit',
     description: 'A browser-only control panel for Twitter (X). Filter your feed by followers, following and likes, and hide ads. No API key needed.',
     permissions: ['storage'],
-    minimum_chrome_version: '116',
+    minimum_chrome_version: '123',
     action: { default_title: 'Open Social Cockpit' },
   },
 });

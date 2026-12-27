@@ -1,63 +1,117 @@
 # Social Cockpit
 
-**A browser-only control panel for Twitter (X).** You decide whose posts you see, by how many followers they have and how many accounts they follow.
+**Take control of your Twitter (X) feed.** Choose whose posts you see by followers, following and likes, pick the kinds of post you want, and hide ads. It works as a Chrome extension and as an Android app.
 
-Twitter shows you whoever its algorithm picks. Social Cockpit adds the control it leaves out: set a minimum, a maximum, or both, and posts from everyone else disappear from your For You and Following tabs. That includes people you follow.
+## What each control does
 
-You can also set a minimum and maximum number of likes, pick which posts you want (text only, images and videos, links, quotes, or any mix), and hide ads. Each filter has its own switch, so you can use one alone or combine them.
+| Control | What you see when it is on |
+|---|---|
+| **Ad-free** | No promoted posts. This is the only control that starts on. |
+| **Articles** | Only X articles and posts quoting one, from anyone. The other filters wait until you turn it off. |
+| **Text**, **Media**, **Links**, **Quotes** | The kinds of post that are lit up. Choose any mix. |
+| **Followers** | Posts from accounts with this many followers |
+| **Following** | Posts from accounts that follow this many others |
+| **Likes** | Posts with this many likes |
 
-The birds at the top are your latest posts: white ones are showing, faded ones are hidden. The bars above each slider show where the posts in your feed fall, so you can pick a range that fits.
+For the last three, drag the slider or type a number such as `5k`. Set a minimum, a maximum or both.
 
-Want only long reads? **Articles only** hides everything in For You and Following except X articles and posts quoting one, from anyone. Articles are rare in most feeds, so expect to scroll.
+Filters work on your **For You** and **Following** tabs, and include people you follow. Your own posts always show, except with **Articles** on. Lists, search and profiles are left alone.
 
-Everything happens inside your browser, on the page you already have open:
+The birds in the panel are your latest posts: white ones are showing, faded ones are hidden.
 
-- **No API key.** It uses the follower counts Twitter already sends to the page.
-- **No server and no sign-up.** You only need your normal Twitter login, and the extension never sees your password.
-- **No tracking.** Your settings are stored in your browser, and nothing is sent anywhere.
+## Private by design
 
-## Install
+- **No API key.** It uses the numbers X already sends to the page.
+- **No server and no sign-up.** You only need your normal X login, and Social Cockpit never sees your password.
+- **No tracking.** Your settings stay in your browser or on your phone.
 
-Works on desktop Chrome 116 or later. Other Chromium browsers may work but are untested.
+## Install in Chrome
 
-1. Download the `chrome` zip from this repository's Releases page and unzip it. Keep the folder, because Chrome loads the extension from it.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and choose the unzipped folder.
-4. The first time, refresh any open X tabs. Then click the Social Cockpit icon to open the panel.
+You need desktop Chrome 123 or later, and [Node](https://nodejs.org) 22 or later to build it. Other Chromium browsers may work but are untested.
+
+```bash
+git clone https://github.com/sunny-dubey/social-cockpit.git
+cd social-cockpit
+npm install
+npm run build
+```
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and choose the `.output/chrome-mv3` folder. It is hidden, so on a Mac press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>.</kbd> to see it.
+3. Refresh any open X tabs, then click the Social Cockpit icon to open the panel.
+
+To update, run `git pull`, `npm install` and `npm run build`, then press the reload arrow on the extension's card.
+
+## Install on Android
+
+The app shows X with the same filters and panel. It is an early version for Android 8 or later, and is not on Google Play.
+
+To build it you also need Java 17 or later, Gradle 9 and the Android SDK:
+
+```bash
+npm run android:release
+```
+
+The app is then in `android/app/build/outputs/apk/release/`. It is signed with your computer's debug key, which is fine for your own phone but not for publishing.
+
+- Log in with your X username and password. Google doesn't allow its sign-in in apps like this.
+- The round bird button opens the filters.
+- Pull the feed down, or hold the bird button, to refresh.
+- Links to other sites open in your browser.
+
+## When few posts fit
+
+Strict filters can hide nearly everything. Social Cockpit then keeps looking while the feed is open in front of you:
+
+- It gets X to load more, and opens the new posts X holds behind its "Show posts" button.
+- A sky on the feed shows that it is looking, and suggests which filter to loosen.
+- After about 300 hidden posts in a minute it rests for 30 seconds, so X isn't overloaded. If you are partway down a full feed, it waits for you to press **Look for more**.
+- When X runs out of posts, it asks again more slowly, up to every 30 seconds.
 
 ## Good to know
 
-- It works on desktop, not in the X phone app. Lists, search and profiles are not filtered.
-- Changing a filter updates the posts already on the page all at once, without a reload, so you keep your place and any unsent post.
-- After you update the extension, open X feeds refresh by themselves within a few seconds. If you are on another page or have an unsent post, that waits until you are back on the feed and the post is sent or cleared.
-- When few posts fit, a message on the feed shows how many were checked. After 300 hidden posts in a minute it stops, so X doesn't keep loading pages, suggests a change, and gives you a **Look for more** button. Below the last loaded posts you may see blank space until you press it.
-- It reads responses X's page already asked for, and never likes, follows, posts, or sends its own requests to X. It isn't affiliated with or supported by X Corp., so use it at your own judgment.
-- Likes and followers are read once, when a post loads, so posts don't come and go while you read. Refresh for new numbers.
-- If X leaves out a number that one of your filters needs, that post is hidden.
+- Changing a filter updates the posts on the page without a reload, so you keep your place and any unsent post.
+- Likes and followers are read when a post loads, so posts don't come and go while you read. Refresh for new numbers.
 - A minimum number of likes also hides new posts that haven't had time to collect any.
-- **Hide ads** relies on how X marks ads in its data. It passes tests on sample data, but hasn't been confirmed on a real ad yet.
-- X can change its site at any time. If account counts can't be read, posts stay visible and the panel shows a warning.
+- If X leaves out a number that one of your filters needs, that post is hidden.
+- **Ad-free** relies on how X marks ads in its data. It passes tests on sample data, but hasn't been confirmed on a real ad yet.
+- X can change its site at any time. If the numbers can't be read, posts stay visible and the panel shows a warning.
+- After you update the extension, open X feeds refresh by themselves. An unsent post is never lost: the refresh waits for it.
+- It never likes, follows or posts. X's own page makes every request, but may load more often than usual while it looks for posts.
+- It isn't affiliated with or supported by X Corp., so use it at your own judgment.
 
 ## Develop
 
-Needs Node 22 or later.
-
 ```bash
 npm install
-npm run dev        # live reload
-npm run build      # output in .output/chrome-mv3
-npm test           # range and data reader
+npm run dev        # live reload in Chrome
+npm run typecheck
+npm test           # unit tests
 npx playwright install chromium
-npm run test:e2e   # real extension on a mock X page
+npm run test:e2e   # the real extension and the app's scripts, on a mock X page
 ```
 
 | Path | What it does |
 |---|---|
-| `lib/x-adapter.ts` | Everything that depends on X's internals. Fix breakages here. |
+| `lib/x-adapter.ts` | Finds posts, tabs and numbers in X's page and data. Look here first when X changes. |
+| `lib/settings.ts` | The filters, and how they are saved |
+| `lib/pacer.ts` | Decides when to rest |
 | `lib/scale.ts` | Turns slider positions into counts |
-| `lib/settings.ts` | The ranges, and how they are saved |
 | `entrypoints/reader.content.ts` | Copies timeline responses inside the page |
-| `entrypoints/filter.content/` | Hides posts outside the ranges |
+| `entrypoints/filter.content/` | Hides posts, keeps X loading, and draws the sky |
 | `entrypoints/sidepanel/` | The control panel |
+| `android/web/` | Runs the reader, filter and panel inside the Android app |
+| `android/app/` | The Android app itself |
 
-To release, push a tag such as `v0.1.0`. GitHub Actions builds the zip and attaches it to a release.
+### Android
+
+To work on it, use a virtual phone named `social-cockpit` or a real one connected with USB debugging on:
+
+- `npm run android:run` starts the virtual phone if no phone is connected, then builds, installs and opens the app.
+- `npm run android:dev` does the same again each time you save a change.
+- In VS Code, both are under **Terminal > Run Task**. The recommended scrcpy extension shows the phone in the sidebar (it needs `adb` and scrcpy 3 or 4, not 5; set their folders in `scrcpy.adbPath` and `scrcpy.path`). To give the phone its own window, start it with `npm run android:phone -- --window`.
+- `npm run android:apk` builds a slower version for debugging.
+
+### Release
+
+Push a tag such as `v0.1.0`. GitHub Actions builds the Chrome zip and attaches it to a release.

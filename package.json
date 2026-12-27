@@ -1,6 +1,6 @@
 {
   "name": "social-cockpit",
-  "version": "0.15.3",
+  "version": "0.20.2",
   "description": "A browser-only control panel for Twitter (X). Filter your feed by followers, following and likes, and hide ads.",
   "private": true,
   "type": "module",
@@ -11,7 +11,13 @@
     "zip": "wxt zip",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "wxt build && playwright test"
+    "test:e2e": "wxt build && npm run android:web && playwright test",
+    "android:web": "node android/web/build.mjs",
+    "android:apk": "npm run android:web && gradle -p android assembleDebug",
+    "android:release": "npm run android:web && gradle -p android assembleRelease",
+    "android:phone": "node android/dev.mjs --phone-only",
+    "android:run": "node android/dev.mjs",
+    "android:dev": "node android/dev.mjs --watch"
   },
   "dependencies": {
     "preact": "^11.3.0"

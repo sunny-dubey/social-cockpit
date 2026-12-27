@@ -31,14 +31,6 @@ export function nudge(count: number | null, by: 1 | -1, scale: Scale, end: End):
   return one >= scale.bottom && one <= scale.top ? one : count;
 }
 
-/** How many of these counts fall in each part of the track, from 0 to 1 of the fullest part. */
-export function spread(counts: number[], scale: Scale, parts: number): number[] {
-  const bars = Array<number>(parts).fill(0);
-  for (const n of counts) bars[Math.min(parts - 1, Math.floor((toPosition(n, scale) / STEPS) * parts))]!++;
-  const most = Math.max(1, ...bars);
-  return bars.map((n) => n / most);
-}
-
 /** Counts beyond the scale sit at its end. */
 export const toPosition = (count: number, { bottom, top }: Scale) =>
   Math.min(STEPS, Math.max(0, (Math.log(Math.max(1, count) / bottom) / Math.log(top / bottom)) * STEPS));

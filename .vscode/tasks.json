@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Android: run app", "type": "npm", "script": "android:run", "group": { "kind": "build", "isDefault": true }, "problemMatcher": [] },
+    { "label": "Android: run and update on save", "type": "npm", "script": "android:dev", "isBackground": true, "problemMatcher": [] },
+    { "label": "Android: start phone", "type": "npm", "script": "android:phone", "problemMatcher": [] },
+    { "label": "Chrome: build extension", "type": "npm", "script": "build", "problemMatcher": [] },
+    { "label": "Unit tests", "type": "npm", "script": "test", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] },
+    { "label": "End-to-end tests", "type": "npm", "script": "test:e2e", "group": "test", "problemMatcher": [] }
+  ]
+}

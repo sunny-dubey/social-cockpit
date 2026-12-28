@@ -18,6 +18,8 @@ type Json = Record<string, any>;
 export interface ReadResult {
   /** Follower and following counts by lowercase handle */
   accounts: Map<string, Counts>;
+  /** Lowercase handles of people you follow */
+  follows: Set<string>;
   /** Like count by post id */
   likes: Map<string, number>;
   /** Ids of promoted posts */
@@ -54,6 +56,7 @@ function contentOf(post: Json): Content {
 
 export function readTimeline(raw: string): ReadResult {
   const accounts = new Map<string, Counts>();
+  const follows = new Set<string>();
   const likes = new Map<string, number>();
   const ads = new Set<string>();
   const articles = new Map<string, boolean>();
@@ -62,7 +65,7 @@ export function readTimeline(raw: string): ReadResult {
   try {
     root = JSON.parse(raw);
   } catch {
-    return { accounts, likes, ads, articles, contents, unreadable: true };
+    return { accounts, follows, likes, ads, articles, contents, unreadable: true };
   }
   const stack: unknown[] = [root];
   while (stack.length) {
@@ -78,6 +81,7 @@ export function readTimeline(raw: string): ReadResult {
       const handle = o.core?.screen_name ?? o.legacy?.screen_name;
       const followers = o.relationship_counts?.followers ?? o.legacy?.followers_count;
       const following = o.relationship_counts?.following ?? o.legacy?.friends_count;
+      if (typeof handle === 'string' && (o.relationship_perspectives?.following ?? o.legacy?.following)) follows.add(handle.toLowerCase());
       // X often sends partial profiles with no counts. Those are skipped.
       if (typeof handle === 'string' && typeof followers === 'number')
         accounts.set(handle.toLowerCase(), {
@@ -103,7 +107,7 @@ export function readTimeline(raw: string): ReadResult {
     for (const value of Object.values(o)) stack.push(value);
   }
   const hasPosts = /"__typename":"Tweet"|"tweet_results":\{"result"/.test(raw);
-  return { accounts, likes, ads, articles, contents, unreadable: hasPosts && accounts.size === 0 };
+  return { accounts, follows, likes, ads, articles, contents, unreadable: hasPosts && accounts.size === 0 };
 }
 
 // ---- Page structure ----

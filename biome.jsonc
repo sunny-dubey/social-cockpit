@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["**", "!assets"] },
+  // Only the linter is used. The code is laid out by hand.
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "rules": {
+      "style": {
+        "noNonNullAssertion": "off",
+        "useTemplate": "off",
+        "noDescendingSpecificity": "off"
+      },
+      "suspicious": {
+        "noExplicitAny": "off", // X's data and page have no types
+        "noAssignInExpressions": "off"
+      },
+      "complexity": {
+        "noImportantStyles": "off" // needed to win over X's own styles
+      },
+      "a11y": {
+        // These miss the role a checkbox or slider already has.
+        "useAriaPropsForRole": "off",
+        "useAriaPropsSupportedByRole": "off",
+        "useSemanticElements": "off"
+      }
+    }
+  }
+}

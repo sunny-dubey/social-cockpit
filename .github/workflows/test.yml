@@ -14,9 +14,14 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-traces, path: test-results, if-no-files-found: ignore, retention-days: 7 }
   android:
     runs-on: ubuntu-latest
     steps:

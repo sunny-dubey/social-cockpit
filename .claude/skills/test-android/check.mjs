@@ -298,7 +298,7 @@ const checks = [
 
 sh('logcat -c');
 launch();
-let results = [];
+const results = [];
 let original, hadFile;
 try {
   await attach();

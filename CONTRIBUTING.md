@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports, fixes and ideas are welcome. For a large change, open an issue first so we can agree on the approach.
+Bug reports, fixes and ideas are welcome. Report a security problem [privately](SECURITY.md) instead. For a large change, open an issue first so we can agree on the approach.
 
 ## Set up
 
@@ -13,7 +13,7 @@ npm install
 npm run check
 ```
 
-`npm run check` runs the type check and unit tests. It needs no X account, browser or phone.
+`npm run check` runs the type check, linter and unit tests. It needs no X account, browser or phone.
 
 You only need Java 17 or later, Gradle 9 and the Android SDK to work on the Android app.
 
@@ -84,7 +84,7 @@ This is the most likely thing to break. Start in `lib/x-adapter.ts`, then update
 1. Create a branch from `main`.
 2. Add or update a test for any change in behaviour.
 3. Run `npm run check`. If you changed what happens on the page or in the panel, also run `npx playwright install chromium` once, then `npm run test:e2e`.
-4. Open the pull request, saying what changed and how you tested it. GitHub runs the tests and builds the Android app.
+4. Open the pull request, saying what changed and how you tested it. GitHub runs the tests and builds the Android app. If a browser test fails there, download `playwright-traces` from the run's page and open a trace with `npx playwright show-trace <trace.zip>`.
 
 ## Release (maintainers)
 

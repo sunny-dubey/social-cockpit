@@ -71,6 +71,7 @@ export const DEFAULT_RANGE: Range = {
 };
 
 export const FILTERS = ['Followers', 'Following', 'Likes'] as const;
+export type Filter = (typeof FILTERS)[number];
 
 /** The range with the numbers of switched-off filters taken out. */
 export function activeRange(range: Range): Range {
@@ -151,6 +152,23 @@ export function shouldShow({ author, likes, isAd, isArticle, content }: PostFact
   if (range.articlesOnly) return isArticle;
   const r = activeRange(range);
   return typeIsOn(content, r) && within(likes, r.minLikes, r.maxLikes) && inRange(author, r);
+}
+
+/** The range without the filters that need a count X did not give for this post, for counts we currently cannot read. */
+export function withoutMissing(range: Range, { author, likes }: PostFacts, missing: readonly Filter[]): Range {
+  const counts = { Followers: author?.followers, Following: author?.following, Likes: likes };
+  const rest = { ...range };
+  for (const kind of missing) if (counts[kind] === undefined) rest[`use${kind}`] = false;
+  return rest;
+}
+
+/** Says which of the filters you use are paused, or undefined if none is. */
+export function describePaused(range: Range, missing: readonly Filter[]): string | undefined {
+  const r = activeRange(range);
+  const paused = missing.filter((kind) => r[`min${kind}`] !== null || r[`max${kind}`] !== null).map((kind) => kind.toLowerCase());
+  if (!paused.length) return undefined;
+  const names = paused.join(', ').replace(/, (\w+)$/, ' and $1');
+  return `Can't read ${names} from X right now, so ${paused.length > 1 ? 'those filters are' : 'that filter is'} paused. X may have changed something.`;
 }
 
 /** The one change that would let the most of these posts through, or null if no single change helps. */

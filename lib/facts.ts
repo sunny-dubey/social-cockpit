@@ -1,5 +1,10 @@
-import { addContent, type Content, type Counts, type PostFacts } from './settings';
+import { addContent, FILTERS, type Content, type Counts, type Filter, type PostFacts } from './settings';
 import type { ReadResult } from './x-adapter';
+
+// A count is missing for good, and not just now and then, when hardly any of the latest posts have it.
+const LATEST = 20;
+const ENOUGH = 5;
+const HARDLY = 0.1;
 
 /**
  * Everything X has told us about posts and people since the page loaded. The first number for a
@@ -13,6 +18,8 @@ export function createFacts() {
   const ads = new Set<string>();
   const articles = new Set<string>();
   const contents = new Map<string, Content>();
+  /** For each count, whether X gave it for the latest posts. */
+  const given: Record<Filter, boolean[]> = { Followers: [], Following: [], Likes: [] };
   let everRead = false;
   return {
     /** False until X has sent something we understand. */
@@ -31,7 +38,19 @@ export function createFacts() {
       for (const id of r.ads) ads.add(id);
       for (const [id, isArticle] of r.articles) if (isArticle) articles.add(id);
       for (const [id, content] of r.contents) contents.set(id, addContent(content, contents.get(id)));
+      for (const [id, handle] of r.authors) {
+        given.Likes.push(likes.has(id));
+        // Without a handle there is no telling whether the author's counts came.
+        if (!handle) continue;
+        given.Followers.push(accounts.get(handle)?.followers !== undefined);
+        given.Following.push(accounts.get(handle)?.following !== undefined);
+      }
+      for (const kind of FILTERS) given[kind] = given[kind].slice(-LATEST);
     },
+    /** The counts X has stopped giving, or gives in a way we cannot read. */
+    missing: (): Filter[] => FILTERS.filter((kind) => given[kind].length >= ENOUGH && given[kind].filter(Boolean).length < given[kind].length * HARDLY),
+    /** Whether X has sent this post in a way we understand. */
+    knows: (id: string) => contents.has(id),
     follows: (handle: string) => follows.has(handle),
     about: (id: string, handle: string): PostFacts => ({
       author: accounts.get(handle), likes: likes.get(id), content: contents.get(id),

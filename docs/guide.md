@@ -48,9 +48,9 @@ Strict filters can hide nearly everything. Social Cockpit then keeps looking whi
 - Changing a filter updates the posts on the page without a reload, so you keep your place and any unsent post.
 - Likes and followers are read when a post loads, so posts don't come and go while you read. Refresh for new numbers.
 - A minimum number of likes also hides new posts that haven't had time to collect any.
-- If X leaves out a number that one of your filters needs, that post is hidden.
+- If X leaves out a number for a single post, and one of your filters needs it, that post is hidden. If X stops giving that number altogether, the filter pauses until it is back, and the panel says so.
 - **Ad-free** relies on how X marks ads in its data. X's own code used the same mark in December 2026, and it passes tests on sample data, but it hasn't been seen hiding a real ad yet.
-- X can change its site at any time. If the numbers can't be read, posts stay visible and the panel shows a warning.
+- X can change its site at any time. If posts can't be read, they show without being filtered and the panel shows a warning.
 - After you update the extension, open X feeds refresh by themselves. An unsent post is never lost: the refresh waits for it.
 - It never likes, follows or posts. X's own page makes every request, but may load more often than usual while it looks for posts.
 - It isn't affiliated with or supported by X Corp., so use it at your own judgment.

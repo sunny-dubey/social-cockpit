@@ -156,8 +156,27 @@ export function findPosts(doc: Document): ShownPost[] {
   return found;
 }
 
+/** Whether a box still holds the same post. X can remove it, or reuse it for another post. */
+export const stillShows = ({ post, id, handle }: Pick<ShownPost, 'post' | 'id' | 'handle'>) =>
+  post.isConnected && !!id && (post.hasAttribute('data-href') ? postId(post.getAttribute('data-href')) : olderPostId(post, handle)) === id;
+
+const LANDMARKS = '[role="status"], article, [role="article"], [role="tablist"], [role="tab"], [role="dialog"], [role="menu"], '
+  + 'a[data-testid="AppTabBar_Profile_Link"], nav a[aria-label="Profile"], [data-testid^="UserAvatar-Container-"]';
+
+/** Whether a change to the page can affect what is a post, whose it is, or which feed is open.
+ * Pictures, counts and players change all the time, and so do links outside posts. Those do not count. */
+export function matters({ type, target, addedNodes, removedNodes }: MutationRecord): boolean {
+  const inPost = target instanceof Element && !!target.closest('article, [role="article"]');
+  if (type === 'attributes') return inPost || (target as Element).matches(LANDMARKS);
+  const wanted = inPost ? `${LANDMARKS}, a[href]` : LANDMARKS;
+  return [...addedNodes, ...removedNodes].some((node) => node instanceof Element && (node.matches(wanted) || !!node.querySelector(wanted)));
+}
+
 /** The grey shapes X shows until the first posts arrive. X also uses them later, inside or beside posts: those do not count. */
 export const findPlaceholder = (doc: Document) => {
+  // Usually there are posts. Finding the first is quick, while finding no placeholder searches the whole page.
+  const first = doc.querySelector('article[data-testid="tweet"], [role="article"][data-href*="/status/"]');
+  if (first && !inDialog(first)) return null;
   const shape = doc.querySelector('main [role="status"] [class*="x-skeleton-shimmer"]');
   return shape && !findPosts(doc).length ? shape.closest('[role="status"]') : null;
 };

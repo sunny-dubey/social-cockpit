@@ -217,6 +217,27 @@ test('android: filters a post that X puts in a box already on the page', async (
   await expect(x.locator('#p101')).toBeHidden();
 });
 
+test('android: checks the feed again for a link in a post, but not for links elsewhere', async ({ page: x }) => {
+  await open(x, { minFollowers: 300 });
+  await x.waitForTimeout(300);
+  const lookups = (where: string) => x.evaluate(async (selector) => {
+    const original = Document.prototype.querySelectorAll;
+    let count = 0;
+    Document.prototype.querySelectorAll = function (this: Document, query: string) {
+      if (query === 'article[data-testid="tweet"]') count++;
+      return original.call(this, query);
+    } as typeof original;
+    const link = document.createElement('a');
+    link.href = '/someone';
+    document.querySelector(selector)!.append(link);
+    await Promise.resolve(); // the filter hears of changes here, before anything is drawn
+    Document.prototype.querySelectorAll = original;
+    return count;
+  }, where);
+  expect(await lookups('body')).toBe(0);
+  expect(await lookups('#p101 article')).toBeGreaterThan(0);
+});
+
 test('android: pulling down never reloads over an unsent post or another page', async ({ page: x }) => {
   await open(x);
   const can = () => x.evaluate(() => (window as any).__socialCockpit.canRefresh());

@@ -54,6 +54,8 @@ export interface Range {
   hideAds: boolean;
   /** Shows articles from anyone and nothing else. The other filters wait until it is off. */
   articlesOnly: boolean;
+  /** X's old Dim colors in place of black, while X is in its dark mode. */
+  dim: boolean;
 }
 
 export const DEFAULT_RANGE: Range = {
@@ -75,6 +77,7 @@ export const DEFAULT_RANGE: Range = {
   showQuotes: true,
   hideAds: true,
   articlesOnly: false,
+  dim: true,
 };
 
 export const FILTERS = ['Followers', 'Following', 'Ratio', 'Likes'] as const;
@@ -228,7 +231,8 @@ export interface MetPost extends Counts {
 
 const KEYS = Object.keys(DEFAULT_RANGE) as (keyof Range)[];
 
-export const sameRange = (a: Range, b: Range) => KEYS.every((k) => a[k] === b[k]);
+/** Whether both show the same posts. Dim only changes colors. */
+export const sameRange = (a: Range, b: Range) => KEYS.every((k) => k === 'dim' || a[k] === b[k]);
 
 function toRange(stored: unknown): Range {
   const saved = (stored ?? {}) as Partial<Range>;

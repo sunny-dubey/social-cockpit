@@ -17,6 +17,7 @@ const HIDDEN = 'data-social-cockpit-hidden';
 const BUSY = 'data-social-cockpit-busy';
 const STRETCH = 'data-social-cockpit-stretch';
 const FEED = 'data-social-cockpit-feed';
+const DIM = 'data-social-cockpit-dim';
 // On a post that shows, in a thread where the post right after or before it is hidden.
 const LAST = 'data-social-cockpit-last';
 const REPLY_TO = 'data-social-cockpit-reply-to';
@@ -379,8 +380,17 @@ export default defineContentScript({
     };
     browser.runtime.onMessage.addListener(onMessage);
 
+    let dim = false;
+    /** In the Android app this can run before the page has its first element, so the observer calls it again. */
+    const paint = (on = dim) => {
+      dim = on;
+      const page = document.documentElement;
+      if (page && page.hasAttribute(DIM) !== dim) page.toggleAttribute(DIM, dim);
+    };
+
     let lastPath = location.pathname;
     const observer = new MutationObserver((changes) => {
+      paint();
       const moved = location.pathname !== lastPath;
       lastPath = location.pathname;
       if (moved || changes.some(matters)) scan();
@@ -427,6 +437,7 @@ export default defineContentScript({
       document.documentElement.removeAttribute(BUSY);
     };
     const stopWatching = onRange((changed) => {
+      paint(changed.dim);
       if (!updating && sameRange(changed, range)) return;
       next = changed;
       if (!ready) return; // applied once the first settings are in
@@ -442,6 +453,7 @@ export default defineContentScript({
       notice.remove();
       document.documentElement.removeAttribute(BUSY);
       document.documentElement.removeAttribute(FEED);
+      document.documentElement.removeAttribute(DIM);
       document.querySelector(`[${STRETCH}]`)?.removeAttribute(STRETCH);
       document.removeEventListener(READER_EVENT, onTimeline);
       try {
@@ -458,6 +470,7 @@ export default defineContentScript({
     try {
       const saved = await loadRange();
       range = next ?? saved;
+      paint(range.dim);
     } finally {
       ready = true;
       scan();

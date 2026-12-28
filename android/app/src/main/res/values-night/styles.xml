@@ -3,6 +3,8 @@
     <color name="background">#000000</color>
     <color name="words">#E7E9EA</color>
     <color name="shape">#202327</color>
+    <color name="background_dim">#15202B</color>
+    <color name="shape_dim">#273340</color>
     <style name="App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
         <item name="android:windowLightStatusBar">false</item>

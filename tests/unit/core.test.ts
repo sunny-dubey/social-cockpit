@@ -10,7 +10,7 @@ import { newTimeline, timeline, tweet, type FakePost } from '../fixtures';
 const p: FakePost = { id: '1', handle: 'Alice', text: 'hi', followers: 443, following: 2 };
 const read = (data: unknown) => readTimeline(JSON.stringify(data));
 
-const none = { minFollowers: null, maxFollowers: null, minFollowing: null, maxFollowing: null, minRatio: null, maxRatio: null, useRatio: true, minLikes: null, maxLikes: null, useFollowers: true, useFollowing: true, useLikes: true, showText: true, showMedia: true, showLinks: true, showQuotes: true, hideAds: false, articlesOnly: false };
+const none = { minFollowers: null, maxFollowers: null, minFollowing: null, maxFollowing: null, minRatio: null, maxRatio: null, useRatio: true, minLikes: null, maxLikes: null, useFollowers: true, useFollowing: true, useLikes: true, showText: true, showMedia: true, showLinks: true, showQuotes: true, hideAds: false, articlesOnly: false, dim: true };
 
 describe('range', () => {
   it('includes both ends, for followers and following', () => {

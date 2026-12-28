@@ -10,12 +10,14 @@
   --knob: light-dark(#0f1419, #fff);
   --bad: light-dark(#b3261e, #ff8a80);
 }
+/* The same dark blue as X's feed with Dim on. */
+:root[data-dim] { --bg: light-dark(#fff, #15202b); --track: light-dark(#d5dee4, #38444d); }
 * { box-sizing: border-box; min-width: 0; }
 html, body, #app { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, system-ui, 'Segoe UI', sans-serif; }
 #app { display: flex; flex-direction: column; }
 /* The sky runs into the panel below through a bank of clouds. It gives way so the controls fit without scrolling. */
-header { position: relative; flex: none; height: clamp(110px, calc(100vh - 627px), 210px); overflow: hidden; background: linear-gradient(#075a9e, var(--blue) 82%); color: #fff; }
+header { position: relative; flex: none; height: clamp(110px, calc(100vh - 684px), 210px); overflow: hidden; background: linear-gradient(#075a9e, var(--blue) 82%); color: #fff; }
 header svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .far { fill: light-dark(#8ccbf7, #0f6fb3); }
 .near { fill: var(--bg); }

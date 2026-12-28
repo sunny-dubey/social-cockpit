@@ -114,6 +114,7 @@ const ICONS = {
   Media: 'M3.5 5h17v14h-17zM3.5 16l5-5 4 4 3-3 5 4.5M15.5 9h.01',
   Links: 'M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-5.7 0L5 13.3A4 4 0 0 0 10.7 19l1.5-1.5',
   Quotes: 'M4 5h16v12H11l-4 3.5V17H4zM8.5 9.5h7M8.5 12.8h4',
+  Dim: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z',
   Ads: 'M4 10v4h3l9 4.5v-13L7 10zM19 9.5c1.3 1.4 1.3 3.6 0 5M7.5 14l1.5 5.5',
 };
 
@@ -202,6 +203,8 @@ function App() {
     void loadRange().then(setRange);
     return onRange(setRange);
   }, []);
+  const dim = !!range?.dim;
+  useEffect(() => void document.documentElement.toggleAttribute('data-dim', dim), [dim]);
   if (!range) return null;
   const preview = (patch: Partial<Range>) => setRange((latest.current = { ...latest.current!, ...patch }));
   const save = () => void saveRange(latest.current!);
@@ -243,6 +246,9 @@ function App() {
             </section>
           );
         })}
+        <section>
+          <Switch icon="Dim" label="Dim dark mode" checked={range.dim} onChange={(dim) => update({ dim })} />
+        </section>
         {live?.feed && live.warning && <p role="status">{live.warning}</p>}
       </main>
       <footer>

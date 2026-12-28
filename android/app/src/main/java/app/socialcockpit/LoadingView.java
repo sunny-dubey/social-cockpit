@@ -46,7 +46,6 @@ final class LoadingView extends FrameLayout {
         again.setOnClickListener(v -> retry.run());
         message.addView(again, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         addView(message, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        matchTheme();
         loading();
     }
 
@@ -65,11 +64,11 @@ final class LoadingView extends FrameLayout {
     }
 
     /** Colors come from the phone's light or dark theme, which can change while this is showing. */
-    void matchTheme() {
-        setBackgroundColor(getContext().getColor(R.color.background));
+    void matchTheme(int background) {
+        setBackgroundColor(background);
         text.setTextColor(getContext().getColor(R.color.words));
         sky.far = getContext().getColor(R.color.clouds);
-        sky.near = getContext().getColor(R.color.background);
+        sky.near = background;
         sky.invalidate();
     }
 

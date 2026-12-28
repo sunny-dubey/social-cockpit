@@ -52,6 +52,17 @@ test('android: a new install only hides ads', async ({ page }) => {
   await visible(page, [101, 102, 105, 108], [106]);
 });
 
+test('android: Dim is on for a new install, and stays off once turned off', async ({ page, context }) => {
+  await open(page);
+  await expect(page.locator('html')).toHaveAttribute('data-social-cockpit-dim');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(21, 32, 43)');
+  const other = await context.newPage();
+  await open(other, { dim: false });
+  await visible(other, [101], []);
+  await expect(other.locator('html')).not.toHaveAttribute('data-social-cockpit-dim');
+});
+
 test('android: starts with the settings you saved', async ({ page }) => {
   await open(page, { minFollowers: null, maxFollowers: 100, hideAds: true });
   await visible(page, [102, 108], [101, 105, 106]);

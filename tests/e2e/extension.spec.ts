@@ -99,6 +99,38 @@ test('a new install shows everything except ads, until you turn on a filter', as
   await visible([102, 104], [101, 103, 105, 106]);
 });
 
+test('Dim is on from the start, only in X\'s dark mode, and leaves the feed alone when switched', async () => {
+  // Like X's own style sheet.
+  await x.addStyleTag({ content: ':root[data-theme="dark"],[data-theme="dark"]{--x-bg-primary:#000}:root[data-theme="light"]{--x-bg-primary:#fff}html{background:#000}body{background:var(--x-bg-primary)}' });
+  const theme = (name: string) => x.evaluate((n) => { document.documentElement.dataset.theme = n; }, name);
+  const [body, html] = [x.locator('body'), x.locator('html')];
+  await theme('dark');
+  await expect(body).toHaveCSS('background-color', 'rgb(21, 32, 43)');
+  await expect(html).toHaveCSS('background-color', 'rgb(21, 32, 43)');
+  await theme('light');
+  await expect(body).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await theme('dark');
+  // Filtering again would mark the page as busy.
+  await x.evaluate(() => {
+    (window as any).busy = false;
+    new MutationObserver(() => { (window as any).busy = true; }).observe(document.documentElement, { attributeFilter: ['data-social-cockpit-busy'] });
+  });
+  const dim = panel.getByRole('switch', { name: 'Dim dark mode' });
+  await expect(dim).toBeChecked();
+  await dim.uncheck();
+  await expect(body).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await x.waitForTimeout(400);
+  expect(await x.evaluate(() => (window as any).busy)).toBe(false);
+  await x.reload();
+  await expect(x.locator('#p101')).toBeVisible();
+  await expect(html).not.toHaveAttribute('data-social-cockpit-dim');
+  await panel.emulateMedia({ colorScheme: 'dark' });
+  await expect(panel.locator('body')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+  await dim.check();
+  await expect(html).toHaveAttribute('data-social-cockpit-dim');
+  await expect(panel.locator('body')).toHaveCSS('background-color', 'rgb(21, 32, 43)');
+});
+
 test('applies the range to For You and Following, but not Lists', async () => {
   await visible([101, 105], [102, 103, 104]);
   await x.locator('#following').click();

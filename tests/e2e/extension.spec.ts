@@ -685,6 +685,30 @@ test('goes on by itself after a pause while you wait for posts', async () => {
   await expect.poll(count, { timeout: 40_000 }).toBeGreaterThan(paused);
 });
 
+test('goes to the first posts that fit when nothing you were reading is left', async () => {
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: null } }));
+  await openEndless(3);
+  await expect(x.locator('#p10010')).toBeVisible();
+  await x.evaluate(() => scrollTo(0, 1500));
+  await x.waitForTimeout(500);
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: 300 } }));
+  await expect(x.locator('#p10019')).toBeInViewport();
+  expect(await x.evaluate(() => scrollY)).toBe(0);
+});
+
+test('the looking bubble stays clear of X\'s button for new posts', async () => {
+  flood = Array.from({ length: 40 }, (_, i) => ({ id: String(1000 + i), handle: `t${i}`, text: 'x', followers: 1, following: 1 }));
+  await x.evaluate(() => {
+    const bar = document.querySelector('[role="tablist"]')!.getBoundingClientRect();
+    document.body.insertAdjacentHTML('beforeend', `<main><button id="more" aria-keyshortcuts="." style="position:fixed;left:0;width:100%;height:36px;top:${bar.bottom + 10}px">Show 35 posts</button></main>`);
+  });
+  await x.evaluate((u) => (window as any).load(u), `${url}?page=2`);
+  const bubble = x.locator('social-cockpit-notice .box');
+  await expect(bubble).toContainText('Looking…');
+  const [a, b] = [(await bubble.boundingBox())!, (await x.locator('#more').boundingBox())!];
+  expect(a.y).toBeGreaterThanOrEqual(b.y + b.height);
+});
+
 test('opens the new posts X holds back only while you wait for posts', async () => {
   const hold = () => x.evaluate(() => {
     document.querySelector('main')!.insertAdjacentHTML('afterbegin', '<button aria-keyshortcuts="." onclick="window.opened=(window.opened||0)+1;this.remove()">35 Beitraege anzeigen</button>');

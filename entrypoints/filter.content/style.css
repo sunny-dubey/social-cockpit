@@ -22,5 +22,7 @@ html li[data-social-cockpit-stretch][data-social-cockpit-stretch] { min-height: 
 /* X's loading sign becomes a bird, like the ones in the panel. */
 [data-social-cockpit-feed] section [role='status'] > svg.animate-spin { display: none; }
 [data-social-cockpit-feed] section [role='status']:has(> svg.animate-spin)::before { content: ''; width: 24px; height: 13px; scale: 1.4; background: #1d9bf0; clip-path: path('M0 5Q7-1 12 8 17-1 24 5 17 4 12 12 7 4 0 5Z'); animation: social-cockpit-fly 0.45s ease-in-out infinite alternate; }
+/* The sky has birds and words of its own in that spot. */
+[data-social-cockpit-sky] section [role='status']:has(> svg.animate-spin)::before { visibility: hidden; }
 @keyframes social-cockpit-fly { from { transform: translateY(-3px) scaleY(1.15); } to { transform: translateY(3px) scaleY(0.45); } }
 @media (prefers-reduced-motion: reduce) { [data-social-cockpit-feed] section [role='status']::before { animation: none !important; } }

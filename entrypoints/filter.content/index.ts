@@ -32,6 +32,8 @@ const EMPTY_AFTER = 50;
 // The message waits a moment, and then stays long enough to read, so it never just flashes.
 const SEARCH_WAIT_MS = 500;
 const SEARCH_STAY_MS = 1_500;
+// After the sky goes, the small bubble waits this long, so one does not turn into the other.
+const BUBBLE_AFTER_SKY_MS = 1_500;
 // X loads more only when the end of its list comes near, or posts are added. When the few posts that fit all fit on
 // the screen, neither happens again. Making the last row tall for a moment moves the end away and back.
 const NUDGE_AFTER_MS = 1_500; // without a new post; longer after each try that brings nothing
@@ -104,11 +106,14 @@ export default defineContentScript({
       met.clear();
       shownCount = 0;
       tip = undefined;
-      missed = searchSince = searchShown = nudges = pausedAt = 0;
+      missed = searchSince = searchShown = roomSince = bubbleFrom = nudges = pausedAt = 0;
+      skyUp = false;
       pacer.reset();
     };
 
-    let hadRoom = false;
+    let roomSince = 0; // 0 while there is no room
+    let bubbleFrom = 0;
+    let skyUp = false; // the looking message is showing as the sky
     let lastRoom: { at: number; room: Room } | undefined;
     /** The empty part of the feed below the last post that shows, if there is enough of it. Only in X's rebuilt layout. */
     const findRoom = (): Room | null => {
@@ -124,7 +129,11 @@ export default defineContentScript({
       const now = performance.now();
       const height = innerHeight - (innerWidth < PHONE_WIDTH ? PHONE_BAR : 0) - top;
       if (top >= tabs && height >= MIN_ROOM) lastRoom = { at: now, room: { left, top, width, height } };
-      return lastRoom && now - lastRoom.at < ROOM_STAYS_MS ? lastRoom.room : null;
+      if (!lastRoom || now - lastRoom.at >= ROOM_STAYS_MS) return null;
+      // A post has taken the place already.
+      const { room } = lastRoom;
+      if (lastRoom.at !== now && inView().some(({ box }) => box.bottom > room.top + 1 && box.top < room.top + room.height)) lastRoom = undefined;
+      return lastRoom ? room : null;
     };
     const currentTip = () => {
       const now = Date.now();
@@ -148,13 +157,23 @@ export default defineContentScript({
         // Say how it is going, unless most posts fit and this is simply the end of the feed.
         return shownCount * 5 < met.size ? { kind: 'few', ...counts, tip: currentTip() } : null;
       }
-      const searching = (missed >= SEARCH_AFTER && now - lastNew < SEARCH_QUIET_MS) || room;
-      if (hadRoom && !room) searchShown = 0; // posts have filled the sky's place
-      hadRoom = room;
+      if (room) {
+        roomSince ||= now;
+        searchSince ||= now;
+        searchShown = 0;
+        // X moves its rows for a moment after a change, so a gap must last. With no posts at all, there is nothing to wait for.
+        skyUp ||= now - roomSince >= SEARCH_WAIT_MS || !inView().length;
+        return skyUp ? { kind: 'searching', sky: true } : null;
+      }
+      if (skyUp) bubbleFrom = now + BUBBLE_AFTER_SKY_MS;
+      if (roomSince) searchSince = 0;
+      roomSince = 0;
+      skyUp = false;
+      const searching = missed >= SEARCH_AFTER && now - lastNew < SEARCH_QUIET_MS;
       searchSince = searching ? searchSince || now : 0;
-      if (searching && now - searchSince >= SEARCH_WAIT_MS) searchShown ||= now;
+      if (searching && now - searchSince >= SEARCH_WAIT_MS && now >= bubbleFrom) searchShown ||= now;
       else if (!searching && now - searchShown >= SEARCH_STAY_MS) searchShown = 0;
-      return searchShown ? { kind: 'searching' } : null;
+      return searchShown ? { kind: 'searching', sky: false } : null;
     };
     /** The posts you can see, from the top. */
     const inView = () =>
@@ -363,10 +382,16 @@ export default defineContentScript({
     const apply = () => {
       range = next!;
       updating = false;
+      const reading = scrollY > innerHeight ? inView().map(({ id }) => id) : [];
       holdPlace(() => {
         startOver();
         scan();
       });
+      // Far down, with nothing left of what you were reading, there would only be a gap. The first posts that fit are at the top.
+      if (reading.length && !findPosts(document).some(({ id, post }) => reading.includes(id) && !post.closest(`[${HIDDEN}]`))) {
+        release();
+        scrollTo({ top: 0, behavior: 'instant' });
+      }
       document.documentElement.removeAttribute(BUSY);
     };
     const stopWatching = onRange((changed) => {

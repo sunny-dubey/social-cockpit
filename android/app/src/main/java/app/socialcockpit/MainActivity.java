@@ -560,7 +560,12 @@ public final class MainActivity extends Activity {
     /** The button is there whenever the feed is all you see. */
     private void updateButton() {
         if (button == null) return;
-        button.setVisibility(panelOpen || video != null || loadingSince != 0 || signedOut || typing ? View.GONE : View.VISIBLE);
+        int next = panelOpen || video != null || loadingSince != 0 || signedOut || typing ? View.GONE : View.VISIBLE;
+        if (button.getVisibility() == next) return;
+        button.setVisibility(next);
+        if (next != View.VISIBLE) return;
+        button.setAlpha(0f);
+        button.animate().alpha(1).setDuration(180);
     }
 
     private void moveButton(boolean away) {

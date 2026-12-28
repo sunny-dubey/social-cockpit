@@ -151,7 +151,7 @@ test('android: the sky fills an empty feed, above X\'s bottom bar, and opens new
   await x.route('https://x.com/**', (route) =>
     route.request().url().includes('/graphql/')
       ? route.fulfill({ json: newTimeline(posts) })
-      : route.fulfill({ contentType: 'text/html', body: listHtml.replace('<ul', `<main></main>${extra}<ul`), headers: { 'content-security-policy': "style-src-elem 'self'" } }));
+      : route.fulfill({ contentType: 'text/html', body: listHtml.replace('<ul', `<main></main><section><div role="status"><svg class="animate-spin"></svg></div></section>${extra}<ul`), headers: { 'content-security-policy': "style-src-elem 'self'" } }));
   await x.addInitScript(`window.__socialCockpitSettings={"minFollowers":300};\n${feedScript}`);
   await x.goto('https://x.com/home');
   const sky = x.locator('social-cockpit-notice .sky');
@@ -160,13 +160,24 @@ test('android: the sky fills an empty feed, above X\'s bottom bar, and opens new
   const [box, bar] = [(await sky.boundingBox())!, (await x.locator('#bar').boundingBox())!];
   expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
   expect(box.width).toBe((await x.locator('#list').boundingBox())!.width);
+  // X's loading sign must not cover the words, and must come back once the sky goes.
+  const sign = () => x.evaluate(() => getComputedStyle(document.querySelector('section [role="status"]')!, '::before').visibility);
+  expect(await sign()).toBe('hidden');
+  expect(await x.evaluate(() => {
+    const page = document.documentElement;
+    page.removeAttribute('data-social-cockpit-sky');
+    const without = getComputedStyle(document.querySelector('section [role="status"]')!, '::before').visibility;
+    page.setAttribute('data-social-cockpit-sky', '');
+    return without;
+  })).toBe('visible');
   await x.waitForTimeout(500);
   await x.screenshot({ path: 'test-results/android-sky.png' });
   await x.evaluate(() => {
-    const b = document.createElement('button');
-    b.setAttribute('aria-keyshortcuts', '.');
-    b.onclick = () => { (window as any).opened = true; b.remove(); };
-    document.querySelector('main')!.append(b);
+    // As X makes it on a phone: no shortcut, only profile pictures and words.
+    const place = document.createElement('section');
+    place.innerHTML = '<div role="status"><div><button type="button"><img alt="">35 Beiträge anzeigen</button></div></div>';
+    place.querySelector('button')!.onclick = () => { (window as any).opened = true; place.remove(); };
+    document.querySelector('main')!.append(place);
   });
   await expect.poll(() => x.evaluate(() => (window as any).opened)).toBe(true);
   await expect(sky).toContainText('Only 1 of 60 posts fits.', { timeout: 28_000 });

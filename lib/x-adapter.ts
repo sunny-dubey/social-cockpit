@@ -162,9 +162,10 @@ export const findPlaceholder = (doc: Document) => {
   return shape && !findPosts(doc).length ? shape.closest('[role="status"]') : null;
 };
 
-/** X's "Show 35 posts" button, which holds back new posts until you press it. Found by its shortcut, so any language works. */
+/** X's "Show 35 posts" button, which holds back new posts until you press it. Found without its words, so any language works:
+ * by its shortcut or, on a phone, where it has none, by the profile pictures on it. */
 export const findNewPosts = (doc: Document) =>
-  [...doc.querySelectorAll<HTMLElement>('main button[aria-keyshortcuts="."]')].find((b) => !b.closest('article, [role="dialog"]')) ?? null;
+  [...doc.querySelectorAll<HTMLElement>('main button[aria-keyshortcuts="."], main section [role="status"] button:has(img)')].find((b) => !b.closest('article, [role="dialog"]')) ?? null;
 
 /** Your own handle, so your own posts are never hidden. */
 export const readMe = (doc: Document) =>

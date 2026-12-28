@@ -72,6 +72,14 @@ To work on it, use a virtual phone named `social-cockpit` ([how to create it](#c
 
 This is the most likely thing to break. Start in `lib/x-adapter.ts`, then update the sample data in `tests/fixtures.ts` or the mock pages in `tests/e2e/` to match, so the tests cover the new version.
 
+To check the extension on the real X, which needs an X account:
+
+1. Run `npx playwright install chromium` once, then `npm run check:x -- --sign-in`. Sign in, then quit that browser. Your login is kept in `~/.social-cockpit/chrome`, outside the project; delete that folder to remove it.
+2. Run `npm run check:x`. It scrolls your feed and tries the filters, but never likes, follows or posts.
+3. Add `-- --save` to also save a sample of X's data in `tests/real/`, which the unit tests then read. Names, text, links, ids and counts are replaced first. Still look through the file before you commit it.
+
+Do this before a release, or when something seems off. If you saved a response from Chrome's developer tools yourself, clean it with `npm run check:x -- --clean <file>`, and keep the original out of the project.
+
 ## Ground rules
 
 - **Keep it private.** No tracking, no server, and no requests of our own to X or anyone else.

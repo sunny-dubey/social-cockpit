@@ -25,6 +25,7 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm test",
     "test:e2e": "wxt build && npm run android:web && playwright test",
+    "check:x": "wxt build && node tests/live/check.mjs",
     "android:web": "node android/web/build.mjs",
     "android:apk": "npm run android:web && gradle -p android assembleDebug",
     "android:release": "npm run android:web && gradle -p android assembleRelease",

@@ -3,9 +3,8 @@
 [![Tests](https://github.com/sunny-dubey/social-cockpit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/sunny-dubey/social-cockpit/actions/workflows/test.yml)
 [![Latest release](https://img.shields.io/github/v/release/sunny-dubey/social-cockpit)](https://github.com/sunny-dubey/social-cockpit/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/sunny-dubey/social-cockpit)](LICENSE)
-[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen)](CONTRIBUTING.md)
 
-**Take control of your Twitter (X) feed.** Choose whose posts you see by followers, following and likes, pick the kinds of post you want, and hide ads. It works as a Chrome extension and as an Android app. It is open source under the [MIT license](LICENSE), and [contributions are welcome](CONTRIBUTING.md).
+**Take control of your Twitter (X) feed.** Choose whose posts you see by followers, following and likes, pick the kinds of post you want, and hide ads. It works as a Chrome extension and as an Android app.
 
 <p align="center"><img src="assets/demo.gif" width="560" alt="The feed gets shorter as the followers and likes sliders move"></p>
 

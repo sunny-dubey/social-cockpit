@@ -11,9 +11,10 @@ How Social Cockpit behaves in detail. To install it, see the [README](../README.
 | **Text**, **Media**, **Links**, **Quotes** | The kinds of post that are lit up. Choose any mix. |
 | **Followers** | Posts from accounts with this many followers |
 | **Following** | Posts from accounts that follow this many others |
+| **Follower ratio** | Posts from accounts with this ratio: followers ÷ following. An account with 2,000 followers that follows 100 has 20. |
 | **Likes** | Posts with this many likes |
 
-For the last three, drag the slider or type a number such as `5k`. Set a minimum, a maximum or both.
+For the last four, drag the slider or type a number such as `5k`, or `0.5` for the ratio. Set a minimum, a maximum or both.
 
 Filters work on your **For You** and **Following** tabs, and include people you follow. Your own posts always show, except with **Articles** on. Lists, search and profiles are left alone.
 

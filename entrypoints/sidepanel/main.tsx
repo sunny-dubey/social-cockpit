@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { nudge, STEPS, toCount, toPosition, type End, type Scale } from '../../lib/scale';
 import {
-  COUNT_REQUEST, describeRange, loadRange, onRange, parseCount, saveRange, TYPE_NAMES, type LiveCount, type Range,
+  COUNT_REQUEST, describeRange, FILTER_NAMES, loadRange, onRange, parseCount, saveRange, TYPE_NAMES, type Filter, type LiveCount, type Range,
 } from '../../lib/settings';
 
 // Set when building the Android app, which shows this panel as a sheet over the feed.
@@ -13,7 +13,7 @@ const SAVE_DELAY_MS = 1_000;
 const format = (n: number | null) => (n === null ? '' : n.toLocaleString('en-US'));
 
 /** Saves a second after you stop typing, or right away when you leave the field or press Enter. */
-function CountField(p: { label: string; value: number | null; onSave: (v: number | null) => void }) {
+function CountField(p: { label: string; value: number | null; decimals?: number; onSave: (v: number | null) => void }) {
   // Holds what you are typing, so a refresh of the panel cannot erase it.
   const [draft, setDraft] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -22,12 +22,12 @@ function CountField(p: { label: string; value: number | null; onSave: (v: number
   onSave.current = p.onSave;
   const save = (text: string) => {
     clearTimeout(timer.current);
-    const count = parseCount(text);
+    const count = parseCount(text, p.decimals);
     if (count !== undefined) onSave.current(count);
   };
   return (
     <input
-      type="text" inputMode="numeric" autocomplete="off" spellcheck={false}
+      type="text" inputMode={p.decimals ? 'decimal' : 'numeric'} autocomplete="off" spellcheck={false}
       aria-label={p.label} aria-invalid={draft !== null && parseCount(draft) === undefined}
       placeholder="Any" value={draft ?? format(p.value)}
       onFocus={(e) => e.currentTarget.select()}
@@ -43,11 +43,13 @@ function CountField(p: { label: string; value: number | null; onSave: (v: number
   );
 }
 
-const KINDS = [
+const KINDS: { kind: Filter; scale: Scale; label?: string; decimals?: number; hint?: string }[] = [
   { kind: 'Followers', scale: { bottom: 10, top: 1e6 } },
   { kind: 'Following', scale: { bottom: 10, top: 1e5 } },
+  // 1 is in the middle of the track.
+  { kind: 'Ratio', scale: { bottom: 0.01, top: 100, step: 0.01 }, label: 'Follower ratio', decimals: 2, hint: 'Followers ÷ following. 2 means twice as many people follow them as they follow.' },
   { kind: 'Likes', scale: { bottom: 1, top: 1e5 } },
-] as const;
+];
 
 /** Asks the X page in front of you how many posts it is showing. */
 function useLiveCount(): LiveCount | null {
@@ -106,6 +108,7 @@ const ICONS = {
   Articles: 'M5 3.5h14v17H5zM8.5 8h7M8.5 12h7M8.5 16h4',
   Followers: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 2.8-6 6.5-6s6.5 2 6.5 6M16 4.4a3.5 3.5 0 0 1 0 6.2M18 14.6c2.2.8 3.5 2.6 3.5 5.4',
   Following: 'M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 7-6 1.6 0 3 .3 4.2 1M18 13v7M14.5 16.5h7',
+  Ratio: 'M7 20V5M3.5 8.5 7 5l3.5 3.5M17 4v15M13.5 15.5 17 19l3.5-3.5',
   Likes: 'M12 20.5C5.5 16 3 12.7 3 9.2A4.7 4.7 0 0 1 12 7a4.7 4.7 0 0 1 9 2.2c0 3.5-2.5 6.8-9 11.3z',
   Text: 'M4 6h16M4 11h16M4 16h10',
   Media: 'M3.5 5h17v14h-17zM3.5 16l5-5 4 4 3-3 5 4.5M15.5 9h.01',
@@ -218,22 +221,23 @@ function App() {
           <Switch icon="Articles" label="Articles only" word="Articles" checked={range.articlesOnly} onChange={(articlesOnly) => update({ articlesOnly })} />
         </section>
         {!range.articlesOnly && <PostTypes range={range} onChange={update} />}
-        {!range.articlesOnly && KINDS.map(({ kind, scale }) => {
+        {!range.articlesOnly && KINDS.map(({ kind, scale, label = kind, decimals, hint }) => {
           const min = range[`min${kind}`];
           const max = range[`max${kind}`];
-          const name = kind.toLowerCase() as 'followers' | 'following' | 'likes';
+          const name = FILTER_NAMES[kind];
           return (
             <section key={kind}>
-              <Switch icon={kind} label={kind} name={`Filter by ${name}`} checked={range[`use${kind}`]} onChange={(on) => update({ [`use${kind}`]: on })} />
+              <Switch icon={kind} label={label} name={`Filter by ${name}`} checked={range[`use${kind}`]} onChange={(on) => update({ [`use${kind}`]: on })} />
               {range[`use${kind}`] && (
                 <>
                   <div class="counts">
-                    <CountField label={`Minimum ${name}`} value={min} onSave={(v) => update({ [`min${kind}`]: v })} />
+                    <CountField label={`Minimum ${name}`} value={min} decimals={decimals} onSave={(v) => update({ [`min${kind}`]: v })} />
                     <span />
-                    <CountField label={`Maximum ${name}`} value={max} onSave={(v) => update({ [`max${kind}`]: v })} />
+                    <CountField label={`Maximum ${name}`} value={max} decimals={decimals} onSave={(v) => update({ [`max${kind}`]: v })} />
                   </div>
-                  <Slider name={kind} scale={scale} min={min} max={max} onSave={save}
+                  <Slider name={label} scale={scale} min={min} max={max} onSave={save}
                     onPreview={(lo, hi) => preview({ [`min${kind}`]: lo, [`max${kind}`]: hi })} />
+                  {hint && <p>{hint}</p>}
                 </>
               )}
             </section>

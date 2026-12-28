@@ -10,7 +10,7 @@ import { newTimeline, timeline, tweet, type FakePost } from '../fixtures';
 const p: FakePost = { id: '1', handle: 'Alice', text: 'hi', followers: 443, following: 2 };
 const read = (data: unknown) => readTimeline(JSON.stringify(data));
 
-const none = { minFollowers: null, maxFollowers: null, minFollowing: null, maxFollowing: null, minLikes: null, maxLikes: null, useFollowers: true, useFollowing: true, useLikes: true, showText: true, showMedia: true, showLinks: true, showQuotes: true, hideAds: false, articlesOnly: false };
+const none = { minFollowers: null, maxFollowers: null, minFollowing: null, maxFollowing: null, minRatio: null, maxRatio: null, useRatio: true, minLikes: null, maxLikes: null, useFollowers: true, useFollowing: true, useLikes: true, showText: true, showMedia: true, showLinks: true, showQuotes: true, hideAds: false, articlesOnly: false };
 
 describe('range', () => {
   it('includes both ends, for followers and following', () => {
@@ -31,6 +31,46 @@ describe('range', () => {
     expect(inRange(undefined, { ...none, minFollowers: 0 })).toBe(true);
     expect(inRange(undefined, { ...none, minFollowers: 300 })).toBe(false);
     expect(inRange({ followers: 400 }, { ...none, maxFollowing: 5 })).toBe(false);
+  });
+});
+
+describe('follower ratio', () => {
+  const fits = (followers: number | undefined, following: number | undefined, r: Partial<Range>) => inRange({ followers, following }, { ...none, ...r });
+  it('is followers divided by following, and includes both ends', () => {
+    expect([[2_000, 100], [2_000, 1_000], [1_999, 1_000], [500, 1_000], [499, 1_000]].map(([a, b]) => fits(a, b, { minRatio: 0.5, maxRatio: 2 })))
+      .toEqual([false, true, true, true, false]);
+  });
+  it('copes with accounts that have no followers or follow nobody', () => {
+    expect([fits(50, 0, { maxRatio: 100 }), fits(50, 0, { minRatio: 100 }), fits(0, 0, { maxRatio: 1 }), fits(0, 9, { maxRatio: 1 }), fits(0, 9, { minRatio: 0.01 })])
+      .toEqual([false, true, true, true, false]);
+  });
+  it('needs both counts, and hides nothing without a limit or while off', () => {
+    expect([fits(undefined, 5, { maxRatio: 2 }), fits(5, undefined, { maxRatio: 2 }), fits(undefined, 5, {})]).toEqual([false, false, true]);
+    const post = { author: { followers: 500, following: 1 }, isAd: false, isArticle: false };
+    expect([true, false].map((useRatio) => shouldShow(post, { ...none, maxRatio: 2, useRatio }))).toEqual([false, true]);
+  });
+  it('is said in words, and suggested when it is in the way', () => {
+    const say = (r: Partial<Range>) => describeRange({ ...none, ...r });
+    expect(say({ maxRatio: 1.5 })).toBe('Showing accounts with a follower ratio of at most 1.5.');
+    expect(say({ minFollowers: 300, minRatio: 0.1, maxRatio: 2 })).toBe('Showing accounts with at least 300 followers, with a follower ratio of 0.1 to 2.');
+    expect(say({ minRatio: 3, maxRatio: 2 })).toBe('Nobody fits: the follower ratio minimum is above the maximum.');
+    expect(suggestChange([{ author: { followers: 1, following: 9 }, isAd: false, isArticle: false }], { ...none, minRatio: 2 })).toBe('Try a lower follower ratio minimum.');
+  });
+  it('keeps decimals when typed, dragged or moved with the arrow keys', () => {
+    expect(['0.5', '.25', '1.234', '2', '1k', ''].map((text) => parseCount(text, 2))).toEqual([0.5, 0.25, 1.23, 2, 1_000, null]);
+    const scale = { bottom: 0.01, top: 100, step: 0.01 };
+    expect([0, 25, 50, 57.5, 75, 100].map((x) => toCount(x, scale, 'low'))).toEqual([null, 0.1, 1, 2, 10, 100]);
+    expect(toPosition(1, scale)).toBeCloseTo(50);
+    for (const [end, by, edge] of [['low', 1, 100], ['high', -1, 0.01]] as const) {
+      let count = nudge(null, by, scale, end)!;
+      for (let i = 0; i < 300 && count !== edge; i++) {
+        const next = nudge(count, by, scale, end)!;
+        expect((next - count) * by).toBeGreaterThan(0);
+        expect(`${next}`.length).toBeLessThanOrEqual(4);
+        count = next;
+      }
+      expect(count).toBe(edge);
+    }
   });
 });
 
@@ -168,7 +208,8 @@ describe('counts X stops giving', () => {
         facts.learn(read(make(posts(0, 30))));
         expect(facts.missing()).toEqual([]);
         facts.learn(renamed(make(posts(100, 25)), ...fields));
-        expect(facts.missing()).toEqual([kind]);
+        // The ratio needs both of the author's counts.
+        expect(facts.missing()).toEqual(kind === 'Likes' ? ['Likes'] : [kind, 'Ratio']);
         facts.learn(read(make(posts(200, 25))));
         expect(facts.missing()).toEqual([]);
       }

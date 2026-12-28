@@ -28,7 +28,9 @@ export interface ReadResult {
   articles: Map<string, boolean>;
   /** Whether each post has images, videos, links or a quoted post */
   contents: Map<string, Content>;
-  /** The response had posts, but no counts we could find. */
+  /** The lowercase handle behind each post in the feed, if we could find it. Quoted posts are left out, as X can send less about those. */
+  authors: Map<string, string | undefined>;
+  /** The response had posts, but we could not read them or found no follower counts. */
   unreadable: boolean;
 }
 
@@ -61,11 +63,14 @@ export function readTimeline(raw: string): ReadResult {
   const ads = new Set<string>();
   const articles = new Map<string, boolean>();
   const contents = new Map<string, Content>();
+  const authors = new Map<string, string | undefined>();
+  const quotes = new Set<string>();
+  let expected = false; // whether there should be posts
   let root: unknown;
   try {
     root = JSON.parse(raw);
   } catch {
-    return { accounts, follows, likes, ads, articles, contents, unreadable: true };
+    return { accounts, follows, likes, ads, articles, contents, authors, unreadable: true };
   }
   const stack: unknown[] = [root];
   while (stack.length) {
@@ -83,9 +88,9 @@ export function readTimeline(raw: string): ReadResult {
       const following = o.relationship_counts?.following ?? o.legacy?.friends_count;
       if (typeof handle === 'string' && (o.relationship_perspectives?.following ?? o.legacy?.following)) follows.add(handle.toLowerCase());
       // X often sends partial profiles with no counts. Those are skipped.
-      if (typeof handle === 'string' && typeof followers === 'number')
+      if (typeof handle === 'string' && (typeof followers === 'number' || typeof following === 'number'))
         accounts.set(handle.toLowerCase(), {
-          followers,
+          followers: typeof followers === 'number' ? followers : undefined,
           following: typeof following === 'number' ? following : undefined,
         });
     }
@@ -93,11 +98,18 @@ export function readTimeline(raw: string): ReadResult {
       const count = o.counts?.favorite_count ?? o.legacy?.favorite_count;
       if (typeof count === 'number') likes.set(o.rest_id, count);
       const quoted = o.quoted_tweet_results?.result ?? o.quoted_status_result?.result;
+      const quotedId = quoted?.rest_id ?? quoted?.tweet?.rest_id;
+      if (typeof quotedId === 'string') quotes.add(quotedId);
+      const author = o.core?.user_results?.result;
+      const handle = author?.core?.screen_name ?? author?.legacy?.screen_name;
+      authors.set(o.rest_id, typeof handle === 'string' ? handle.toLowerCase() : undefined);
       const isArticle = [o, quoted, quoted?.tweet].some((post) => post?.article?.article_results);
       // The same post can come twice, once with less detail.
       if (isArticle || !articles.has(o.rest_id)) articles.set(o.rest_id, isArticle);
       contents.set(o.rest_id, addContent(contentOf(o), contents.get(o.rest_id)));
     }
+    // Deleted and withheld posts have nothing to read.
+    if (o.tweet_results?.result && !/Tombstone|Unavailable/.test(o.tweet_results.result.__typename)) expected = true;
     // X marks an ad beside the post, not inside it.
     if (o.promoted_metadata || o.promotedMetadata) {
       const post = o.tweet_results?.result;
@@ -107,7 +119,10 @@ export function readTimeline(raw: string): ReadResult {
     for (const value of Object.values(o)) stack.push(value);
   }
   const hasPosts = /"__typename":"Tweet"|"tweet_results":\{"result"/.test(raw);
-  return { accounts, follows, likes, ads, articles, contents, unreadable: hasPosts && accounts.size === 0 };
+  const counted = [...accounts.values()].some(({ followers }) => followers !== undefined);
+  const unreadable = (hasPosts && !counted) || (expected && !authors.size);
+  for (const id of quotes) authors.delete(id);
+  return { accounts, follows, likes, ads, articles, contents, authors, unreadable };
 }
 
 // ---- Page structure ----

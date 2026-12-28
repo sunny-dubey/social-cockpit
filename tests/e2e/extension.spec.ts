@@ -295,6 +295,38 @@ test('says it is looking when many posts in a row do not fit, then goes quiet', 
   await expect(x.locator('social-cockpit-notice').getByRole('status')).toBeHidden();
 });
 
+/** Sends more posts, as if X had renamed some fields. */
+const loadRenamed = async (from: number, posts: Partial<FakePost>[], ...fields: string[]) => {
+  const all = posts.map((p, i) => ({ id: String(from + i), handle: `r${from + i}`, text: 'x', followers: 5000, following: 300, likes: 50, ...p }));
+  await context.route('**/graphql/abc/HomeTimeline?renamed=*', (route) =>
+    route.fulfill({ contentType: 'application/json', body: fields.reduce((raw, field) => raw.replaceAll(`"${field}":`, `"new_${field}":`), JSON.stringify(timeline(all))) }));
+  await x.evaluate((u) => (window as any).load(u), `${url}?renamed=${from}`);
+  await expect(x.locator(`#p${from + all.length - 1}`)).toBeAttached();
+};
+
+test('pauses only the likes filter when X stops giving likes, and says so', async () => {
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: 300, minLikes: 30 } }));
+  await visible([101], [102, 105]);
+  await loadRenamed(2000, Array.from({ length: 25 }, (_, i) => (i === 3 ? { followers: 5 } : {})), 'favorite_count');
+  // The followers filter still works, and so do likes we already know.
+  await visible([101, 2000, 2024], [102, 105, 2003]);
+  await x.bringToFront();
+  await expect(panel.getByRole('status')).toContainText("Can't read likes from X right now, so that filter is paused", { timeout: 15_000 });
+  // Once likes are back, the filter is too. The posts you may be reading stay.
+  await loadRenamed(3000, Array.from({ length: 25 }, (_, i) => ({ likes: i ? 50 : 1 })));
+  await visible([101, 2000, 2024, 3001], [2003, 3000]);
+  await expect(panel.getByRole('status')).toBeHidden({ timeout: 15_000 });
+});
+
+test('shows posts it cannot read, keeps filtering the ones it could, and says so', async () => {
+  await loadRenamed(2000, [{}, { followers: 5 }], '__typename');
+  await visible([101, 2000, 2001], [102, 103]);
+  await x.bringToFront();
+  await expect(panel.getByRole('status')).toContainText('show without being filtered', { timeout: 15_000 });
+  await loadRenamed(3000, [{}, { followers: 5 }]);
+  await visible([101, 2000, 2001, 3000], [102, 3001]);
+});
+
 test('warns when the page is not recognised', async () => {
   await x.bringToFront();
   await x.goto('https://x.com/home?layout=unknown');

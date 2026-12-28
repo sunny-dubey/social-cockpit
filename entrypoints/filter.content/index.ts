@@ -7,7 +7,7 @@ import {
   currentFeed, findNewPosts, findPlaceholder, findPosts, hasDraft, matters, openForYou, READER_EVENT, readMe, readTimeline, stillShows, type ShownPost,
 } from '../../lib/x-adapter';
 import {
-  COUNT_REQUEST, DEFAULT_RANGE, loadRange, onRange, sameRange, shouldShow, suggestChange, type LiveCount, type MetPost, type PostFacts, type Range,
+  COUNT_REQUEST, DEFAULT_RANGE, describePaused, FILTERS, loadRange, onRange, sameRange, shouldShow, suggestChange, withoutMissing, type LiveCount, type MetPost, type PostFacts, type Range,
 } from '../../lib/settings';
 import { createNotice, type Notice, type Room } from './notice';
 
@@ -61,7 +61,7 @@ const RETURN_WINDOW_MS = 8_000;
 const HEALTH_CHECK_MS = 5_000;
 const REFRESH_RETRY_MS = 1_000;
 const WARN_UNREADABLE = "Can't read account counts from X right now, so posts may not be filtered. X may have changed something.";
-const WARN_STOPPED = "Can't read new posts from X right now, so they stay hidden. Refresh the page, or turn your filters off to see them.";
+const WARN_STOPPED = "Can't read some posts from X right now, so those show without being filtered. X may have changed something.";
 const WARN_NO_POSTS = "Can't find posts on this page, so nothing is being filtered. X may have changed its layout.";
 const WARN_PAUSED = 'Stopped looking for more posts, so X is not overloaded. Use the button on your feed to go on.';
 
@@ -75,6 +75,8 @@ export default defineContentScript({
     let warning: string | undefined; // shown in the panel
     const pacer = createPacer();
     const facts = createFacts();
+    // Posts that show because we could not tell. They stay, so they do not vanish while you read once X can be read again.
+    const unsure = new Set<string>();
     let me: string | undefined;
     // Posts met on the current feed since it was opened or the settings changed.
     const met = new Map<string, { post: MetPost; facts: PostFacts }>();
@@ -96,9 +98,13 @@ export default defineContentScript({
       if (!ready) return 'space';
       // If X's data has never made sense, show everything and say so.
       if (!facts.everRead()) return null;
-      if ((handle === me && !range.articlesOnly) || shouldShow(facts.about(id, handle), range)) return null;
-      const now = Date.now();
-      return pacer.place(id || handle, now, MAX_REMOVED_PER_MINUTE);
+      const about = facts.about(id, handle);
+      const key = id || handle;
+      if ((handle === me && !range.articlesOnly) || shouldShow(about, range) || unsure.has(key)) return null;
+      const canTell = (readOk || facts.knows(id)) && !shouldShow(about, withoutMissing(range, about, readOk ? facts.missing() : FILTERS));
+      if (canTell) return pacer.place(key, Date.now(), MAX_REMOVED_PER_MINUTE);
+      unsure.add(key);
+      return null;
     };
 
     /** How to hide each post, with null for the ones that show. */
@@ -121,6 +127,7 @@ export default defineContentScript({
     /** Starts counting, and looking, from the beginning. */
     const startOver = () => {
       met.clear();
+      for (const id of unsure) if (facts.knows(id)) unsure.delete(id);
       shownCount = 0;
       tip = undefined;
       missed = searchSince = searchShown = roomSince = bubbleFrom = nudges = pausedAt = 0;
@@ -345,7 +352,7 @@ export default defineContentScript({
     ctx.setInterval(() => {
       if (!ready || document.hidden) return;
       if (!currentFeed(location.pathname, document)) return;
-      const problem = !readOk ? (facts.everRead() ? WARN_STOPPED : WARN_UNREADABLE) : !findPosts(document).length ? WARN_NO_POSTS : undefined;
+      const problem = !facts.everRead() ? WARN_UNREADABLE : describePaused(range, facts.missing()) ?? (!readOk ? WARN_STOPPED : undefined) ?? (!findPosts(document).length ? WARN_NO_POSTS : undefined);
       badChecks = problem ? badChecks + 1 : 0;
       // Two checks in a row, so a slow page load does not raise a warning.
       if (!problem || badChecks >= 2) warning = problem;

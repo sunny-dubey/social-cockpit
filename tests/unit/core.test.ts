@@ -2,7 +2,7 @@ import { createFacts } from '../../lib/facts';
 import { createPacer } from '../../lib/pacer';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('wxt/browser', () => ({ browser: {} }));
-import { DEFAULT_RANGE, describeRange, inRange, parseCount, shouldShow, suggestChange, typesOf, type Range } from '../../lib/settings';
+import { DEFAULT_RANGE, describePaused, describeRange, inRange, parseCount, shouldShow, suggestChange, typesOf, withoutMissing, type Range } from '../../lib/settings';
 import { nudge, toCount, toPosition } from '../../lib/scale';
 import { isTimelineUrl, readTimeline } from '../../lib/x-adapter';
 import { newTimeline, timeline, tweet, type FakePost } from '../fixtures';
@@ -153,6 +153,53 @@ describe('facts', () => {
   });
 });
 
+describe('counts X stops giving', () => {
+  const posts = (from: number, count: number): FakePost[] =>
+    Array.from({ length: count }, (_, i) => ({ id: `${from + i}`, handle: `h${from + i}`, text: 'x', followers: 500, following: 50, likes: 5 }));
+  /** The same response after X renames a field. */
+  const renamed = (data: unknown, ...fields: string[]) =>
+    readTimeline(fields.reduce((raw, field) => raw.replaceAll(`"${field}":`, `"new_${field}":`), JSON.stringify(data)));
+  const FIELDS = { Followers: ['followers', 'followers_count'], Following: ['following', 'friends_count'], Likes: ['favorite_count'] } as const;
+
+  it('names the one that went missing, in both X formats, and notices when it is back', () => {
+    for (const make of [timeline, newTimeline])
+      for (const [kind, fields] of Object.entries(FIELDS)) {
+        const facts = createFacts();
+        facts.learn(read(make(posts(0, 30))));
+        expect(facts.missing()).toEqual([]);
+        facts.learn(renamed(make(posts(100, 25)), ...fields));
+        expect(facts.missing()).toEqual([kind]);
+        facts.learn(read(make(posts(200, 25))));
+        expect(facts.missing()).toEqual([]);
+      }
+  });
+  it('is not misled by a few posts without a count, or by quoted posts', () => {
+    const facts = createFacts();
+    facts.learn(renamed(newTimeline(posts(0, 4)), 'favorite_count'));
+    expect(facts.missing()).toEqual([]);
+    facts.learn(read(newTimeline(posts(10, 20).map((post, i) => ({ ...post, has: 'quote' as const, likes: i % 3 ? undefined : 5 })))));
+    expect(facts.missing()).toEqual([]);
+  });
+  it('pauses only the filter that cannot be read, and only for posts without that count', () => {
+    const r = { ...none, minFollowers: 300, minLikes: 10 };
+    const post = (followers: number, likes?: number) => ({ author: { followers, following: 1 }, likes, isAd: false, isArticle: false });
+    const show = (facts: ReturnType<typeof post>) => shouldShow(facts, withoutMissing(r, facts, ['Likes']));
+    expect([post(500), post(5), post(500, 3), post(500, 30)].map(show)).toEqual([true, false, false, true]);
+  });
+  it('says which filters are paused, if you use them', () => {
+    const r = { ...none, minFollowers: 300, minLikes: 10 };
+    expect(describePaused(r, ['Likes'])).toBe("Can't read likes from X right now, so that filter is paused. X may have changed something.");
+    expect(describePaused(r, ['Followers', 'Likes'])).toContain('followers and likes from X right now, so those filters are paused');
+    expect(describePaused(r, ['Following'])).toBeUndefined();
+    expect(describePaused({ ...r, useLikes: false }, ['Likes'])).toBeUndefined();
+  });
+  it('flags posts it cannot recognise, but not deleted ones', () => {
+    const user = { __typename: 'User', core: { screen_name: 'a' }, legacy: { followers_count: 1, friends_count: 1 } };
+    expect(read([user, { tweet_results: { result: { __typename: 'Post', post_id: '1' } } }]).unreadable).toBe(true);
+    expect(read([user, { tweet_results: { result: { __typename: 'TweetTombstone' } } }]).unreadable).toBe(false);
+  });
+});
+
 describe('pacer', () => {
   it('pauses past the limit, keeping space, until you ask for more', () => {
     const pacer = createPacer();
@@ -233,7 +280,7 @@ describe('X adapter', () => {
   });
   it('reads both counts in both X formats', () => {
     for (const data of [timeline([p]), newTimeline([p])])
-      expect(read(data)).toEqual({ accounts: new Map([['alice', { followers: 443, following: 2 }]]), follows: new Set(), likes: new Map(), ads: new Set(), articles: new Map([['1', false]]), contents: new Map([['1', { media: false, link: false, quote: false }]]), unreadable: false });
+      expect(read(data)).toEqual({ accounts: new Map([['alice', { followers: 443, following: 2 }]]), follows: new Set(), likes: new Map(), ads: new Set(), articles: new Map([['1', false]]), contents: new Map([['1', { media: false, link: false, quote: false }]]), authors: new Map([['1', 'alice']]), unreadable: false });
   });
   it('skips partial profiles, and flags formats it cannot read', () => {
     expect(read({ __typename: 'User', core: { screen_name: 'Alice' } }).accounts.size).toBe(0);

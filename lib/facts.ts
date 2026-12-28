@@ -1,4 +1,4 @@
-import { addContent, FILTERS, type Content, type Counts, type Filter, type PostFacts } from './settings';
+import { addContent, FILTERS, ratioOf, type Content, type Counts, type Filter, type PostFacts } from './settings';
 import type { ReadResult } from './x-adapter';
 
 // A count is missing for good, and not just now and then, when hardly any of the latest posts have it.
@@ -19,7 +19,7 @@ export function createFacts() {
   const articles = new Set<string>();
   const contents = new Map<string, Content>();
   /** For each count, whether X gave it for the latest posts. */
-  const given: Record<Filter, boolean[]> = { Followers: [], Following: [], Likes: [] };
+  const given: Record<Filter, boolean[]> = { Followers: [], Following: [], Ratio: [], Likes: [] };
   let everRead = false;
   return {
     /** False until X has sent something we understand. */
@@ -44,6 +44,7 @@ export function createFacts() {
         if (!handle) continue;
         given.Followers.push(accounts.get(handle)?.followers !== undefined);
         given.Following.push(accounts.get(handle)?.following !== undefined);
+        given.Ratio.push(ratioOf(accounts.get(handle)) !== undefined);
       }
       for (const kind of FILTERS) given[kind] = given[kind].slice(-LATEST);
     },

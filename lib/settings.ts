@@ -36,11 +36,15 @@ export interface Range {
   maxFollowers: number | null;
   minFollowing: number | null;
   maxFollowing: number | null;
+  /** Followers divided by following */
+  minRatio: number | null;
+  maxRatio: number | null;
   minLikes: number | null;
   maxLikes: number | null;
   /** A filter that is off keeps its numbers but hides nothing. */
   useFollowers: boolean;
   useFollowing: boolean;
+  useRatio: boolean;
   useLikes: boolean;
   /** Post types to show. A post with an image and a link shows if either is on. */
   showText: boolean;
@@ -57,10 +61,13 @@ export const DEFAULT_RANGE: Range = {
   maxFollowers: null,
   minFollowing: null,
   maxFollowing: null,
+  minRatio: null,
+  maxRatio: null,
   minLikes: null,
   maxLikes: null,
   useFollowers: false,
   useFollowing: false,
+  useRatio: false,
   useLikes: false,
   showText: true,
   showMedia: true,
@@ -70,8 +77,15 @@ export const DEFAULT_RANGE: Range = {
   articlesOnly: false,
 };
 
-export const FILTERS = ['Followers', 'Following', 'Likes'] as const;
+export const FILTERS = ['Followers', 'Following', 'Ratio', 'Likes'] as const;
 export type Filter = (typeof FILTERS)[number];
+export const FILTER_NAMES = { Followers: 'followers', Following: 'following', Ratio: 'follower ratio', Likes: 'likes' } as const;
+
+/** How many followers someone has for each account they follow. 2 means twice as many follow them as they follow. */
+export function ratioOf({ followers, following }: Counts = {}): number | undefined {
+  if (followers === undefined || following === undefined) return undefined;
+  return followers === 0 ? 0 : followers / following; // when they follow nobody, this is above any limit
+}
 
 /** The range with the numbers of switched-off filters taken out. */
 export function activeRange(range: Range): Range {
@@ -84,18 +98,20 @@ export function activeRange(range: Range): Range {
 const within = (n: number | undefined, min: number | null, max: number | null) =>
   n === undefined ? !min && max === null : (min === null || n >= min) && (max === null || n <= max);
 
-/** Checks an account against both number ranges. */
+/** Checks an account against its number ranges. */
 export const inRange = (counts: Counts | undefined, r: Range) =>
   within(counts?.followers, r.minFollowers, r.maxFollowers) &&
-  within(counts?.following, r.minFollowing, r.maxFollowing);
+  within(counts?.following, r.minFollowing, r.maxFollowing) &&
+  within(ratioOf(counts), r.minRatio, r.maxRatio);
 
-/** Reads "5000", "5,000", "5k" or "1.2m". Empty means no limit; undefined means not a number. */
-export function parseCount(text: string): number | null | undefined {
+/** Reads "5000", "5,000", "5k" or "1.2m", and "0.5" or ".5" if decimals are kept. Empty means no limit; undefined means not a number. */
+export function parseCount(text: string, decimals = 0): number | null | undefined {
   const clean = text.replace(/[\s,]/g, '').toLowerCase();
   if (!clean) return null;
-  const match = clean.match(/^(\d+(?:\.\d+)?)([km]?)$/);
+  const match = clean.match(/^(\d+(?:\.\d+)?|\.\d+)([km]?)$/);
   if (!match) return undefined;
-  return Math.round(Number(match[1]) * (match[2] === 'm' ? 1e6 : match[2] === 'k' ? 1e3 : 1));
+  const unit = 10 ** decimals;
+  return Math.round(Number(match[1]) * (match[2] === 'm' ? 1e6 : match[2] === 'k' ? 1e3 : 1) * unit) / unit;
 }
 
 function span(min: number | null, max: number | null): string | null {
@@ -114,10 +130,11 @@ export function describeRange(range: Range): string {
     const min = r[`min${kind}`];
     const max = r[`max${kind}`];
     if (min !== null && max !== null && min > max)
-      return `Nobody fits: the ${kind.toLowerCase()} minimum is above the maximum.`;
+      return `Nobody fits: the ${FILTER_NAMES[kind]} minimum is above the maximum.`;
   }
   const followers = span(r.minFollowers, r.maxFollowers);
   const following = span(r.minFollowing, r.maxFollowing);
+  const ratio = span(r.minRatio, r.maxRatio);
   const likes = span(r.minLikes, r.maxLikes);
   const allTypes = TYPE_KEYS.every((key) => r[key]);
   const types = [r.showText && 'text', r.showMedia && 'image', r.showMedia && 'video', r.showLinks && 'link', r.showQuotes && 'quote'].filter(Boolean);
@@ -125,11 +142,12 @@ export function describeRange(range: Range): string {
     allTypes ? 'posts'
     : types.join() === 'text' ? 'text-only posts'
     : `${types.join(', ').replace(/, (\w+)$/, ' and $1')} posts`;
-  const who =
+  const counts =
     followers && following ? `accounts with ${followers} followers, following ${following}`
     : followers ? `accounts with ${followers} followers`
     : following ? `accounts following ${following}`
     : '';
+  const who = ratio ? `${counts ? `${counts},` : 'accounts'} with a follower ratio of ${ratio}` : counts;
   if (likes || !allTypes) return `Showing ${posts}${likes ? ` with ${likes} likes` : ''} from ${who || 'everyone'}.`;
   return `Showing ${who || 'everyone'}.`;
 }
@@ -156,7 +174,7 @@ export function shouldShow({ author, likes, isAd, isArticle, content }: PostFact
 
 /** The range without the filters that need a count X did not give for this post, for counts we currently cannot read. */
 export function withoutMissing(range: Range, { author, likes }: PostFacts, missing: readonly Filter[]): Range {
-  const counts = { Followers: author?.followers, Following: author?.following, Likes: likes };
+  const counts = { Followers: author?.followers, Following: author?.following, Ratio: ratioOf(author), Likes: likes };
   const rest = { ...range };
   for (const kind of missing) if (counts[kind] === undefined) rest[`use${kind}`] = false;
   return rest;
@@ -165,7 +183,7 @@ export function withoutMissing(range: Range, { author, likes }: PostFacts, missi
 /** Says which of the filters you use are paused, or undefined if none is. */
 export function describePaused(range: Range, missing: readonly Filter[]): string | undefined {
   const r = activeRange(range);
-  const paused = missing.filter((kind) => r[`min${kind}`] !== null || r[`max${kind}`] !== null).map((kind) => kind.toLowerCase());
+  const paused = missing.filter((kind) => r[`min${kind}`] !== null || r[`max${kind}`] !== null).map((kind) => FILTER_NAMES[kind]);
   if (!paused.length) return undefined;
   const names = paused.join(', ').replace(/, (\w+)$/, ' and $1');
   return `Can't read ${names} from X right now, so ${paused.length > 1 ? 'those filters are' : 'that filter is'} paused. X may have changed something.`;
@@ -177,8 +195,8 @@ export function suggestChange(posts: PostFacts[], range: Range): string | null {
   const r = activeRange(range);
   const options: [Partial<Range>, string][] = [];
   for (const kind of FILTERS) {
-    if (r[`max${kind}`] !== null) options.push([{ [`max${kind}`]: null }, `Try a higher ${kind.toLowerCase()} maximum.`]);
-    if (r[`min${kind}`] !== null) options.push([{ [`min${kind}`]: null }, `Try a lower ${kind.toLowerCase()} minimum.`]);
+    if (r[`max${kind}`] !== null) options.push([{ [`max${kind}`]: null }, `Try a higher ${FILTER_NAMES[kind]} maximum.`]);
+    if (r[`min${kind}`] !== null) options.push([{ [`min${kind}`]: null }, `Try a lower ${FILTER_NAMES[kind]} minimum.`]);
   }
   for (const key of TYPE_KEYS) if (!r[key]) options.push([{ [key]: true }, `Try turning on ${TYPE_NAMES[key]}.`]);
   const fits = (patch: Partial<Range>) => posts.filter((post) => shouldShow(post, { ...range, ...patch })).length;

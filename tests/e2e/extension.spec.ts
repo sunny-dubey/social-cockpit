@@ -90,7 +90,7 @@ test('a new install shows everything except ads, until you turn on a filter', as
   await x.reload();
   await visible([101, 102, 103, 104, 105, 107], [106]);
   await expect(panel.getByRole('heading', { level: 1 })).toHaveText('Showing everyone.');
-  for (const name of ['followers', 'following', 'likes']) await expect(panel.getByRole('switch', { name: `Filter by ${name}` })).not.toBeChecked();
+  for (const name of ['followers', 'following', 'follower ratio', 'likes']) await expect(panel.getByRole('switch', { name: `Filter by ${name}` })).not.toBeChecked();
   await expect(panel.getByRole('switch', { name: 'Hide ads' })).toBeChecked();
   // Turning a filter on changes nothing until it has a number.
   await panel.getByRole('switch', { name: 'Filter by followers' }).check();
@@ -162,6 +162,33 @@ test('filters by following count, together with followers', async () => {
   await visible([102, 104], [101, 103, 105]);
   await fill('Minimum followers', '15');
   await visible([104], [101, 102, 103, 105]);
+});
+
+test('filters by follower ratio, with decimals, from typing and from the slider', async () => {
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { useFollowers: false } }));
+  await visible([101, 102, 103, 104], []);
+  // Ratios: 101 has 16.7, 102 has 0.15, 103 has 900,000 and 104 has 0.67.
+  await panel.getByRole('switch', { name: 'Filter by follower ratio' }).check();
+  await fill('Minimum follower ratio', '.5');
+  await visible([101, 103, 104], [102]);
+  await expect(panel.getByRole('heading')).toContainText('a follower ratio of at least 0.5');
+  await expect(panel.getByLabel('Minimum follower ratio')).toHaveValue('0.5');
+  await fill('Maximum follower ratio', '20');
+  await visible([101, 104], [102, 103]);
+  await fill('Maximum follower ratio', '');
+  await fill('Minimum follower ratio', '0.66');
+  await visible([101, 103, 104], [102]);
+  await panel.getByRole('slider', { name: 'Follower ratio, lower end' }).press('ArrowRight');
+  await expect(panel.getByLabel('Minimum follower ratio')).toHaveValue('0.72');
+  await visible([101, 103], [102, 104]);
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await panel.setViewportSize({ width: 360, height: 900 });
+    await panel.emulateMedia({ colorScheme });
+    await panel.waitForTimeout(400);
+    await panel.screenshot({ path: `test-results/ratio-${colorScheme}.png` });
+  }
+  await panel.getByRole('switch', { name: 'Filter by follower ratio' }).uncheck();
+  await visible([101, 102, 103, 104], []);
 });
 
 test('keeps half-typed numbers when the panel refreshes', async () => {

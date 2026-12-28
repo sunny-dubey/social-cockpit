@@ -112,7 +112,7 @@ async function clear() {
   await press('Articles only', false);
   await until('the other filters', () => panel.run(`!!${control('Filter by likes')}`), 3_000);
   for (const label of Object.values(TYPES)) await press(label, true);
-  for (const kind of ['followers', 'following', 'likes']) {
+  for (const kind of ['followers', 'following', 'follower ratio', 'likes']) {
     await press(`Filter by ${kind}`, true);
     await until(`the ${kind} fields`, () => panel.run(`!!${control(`Minimum ${kind}`)}`), 3_000);
     await type(`Minimum ${kind}`, ''); await type(`Maximum ${kind}`, '');
@@ -164,6 +164,7 @@ const checks = [
     ['followers', 'Maximum', '5,000', (p) => p.followers <= 5_000],
     ['following', 'Minimum', '500', (p) => p.following >= 500],
     ['following', 'Maximum', '1k', (p) => p.following <= 1_000],
+    ['follower ratio', 'Minimum', '1.5', (p) => p.followers > 0 && p.followers / p.following >= 1.5],
     ['likes', 'Minimum', '100', (p) => p.likes >= 100],
     ['likes', 'Maximum', '1.2k', (p) => p.likes <= 1_200],
   ].map(([kind, end, text, fits]) => [`${kind} ${end.toLowerCase()} ${text}`, async () => {

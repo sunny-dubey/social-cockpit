@@ -1,7 +1,18 @@
 {
   "name": "social-cockpit",
   "version": "0.20.3",
-  "description": "A browser-only control panel for Twitter (X). Filter your feed by followers, following and likes, and hide ads.",
+  "description": "A control panel for Twitter (X). Filter your feed by followers, following and likes, and hide ads.",
+  "license": "MIT",
+  "author": "Sunny Dubey",
+  "homepage": "https://github.com/sunny-dubey/social-cockpit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sunny-dubey/social-cockpit.git"
+  },
+  "bugs": "https://github.com/sunny-dubey/social-cockpit/issues",
+  "engines": {
+    "node": ">=22.12"
+  },
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +22,7 @@
     "zip": "wxt zip",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check": "npm run typecheck && npm test",
     "test:e2e": "wxt build && npm run android:web && playwright test",
     "android:web": "node android/web/build.mjs",
     "android:apk": "npm run android:web && gradle -p android assembleDebug",

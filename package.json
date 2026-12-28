@@ -1,6 +1,6 @@
 {
   "name": "social-cockpit",
-  "version": "0.20.5",
+  "version": "0.20.6",
   "description": "A control panel for Twitter (X). Filter your feed by followers, following and likes, and hide ads.",
   "license": "MIT",
   "author": "Sunny Dubey",

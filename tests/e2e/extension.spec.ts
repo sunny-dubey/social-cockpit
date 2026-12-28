@@ -767,6 +767,32 @@ test('never puts the loading sky over posts when X shows a grey placeholder amon
   }
 });
 
+test('in Following, a stranger\'s post goes when the reply that brought it is hidden', async () => {
+  await x.goto('https://x.com/home?layout=new');
+  await visible([101, 105], [102]);
+  // friend is followed and too small for the range. goodfit and spammy fit, and are not followed.
+  const post = (id: number, handle: string) => `<div role="article" data-href="/${handle}/status/${id}" id="t${id}">${handle}</div>`;
+  await x.evaluate((html) => document.querySelector('#list')!.insertAdjacentHTML('afterbegin', html),
+    `<li>${post(201, 'goodfit')}${post(202, 'friend')}</li><li>${post(203, 'goodfit')}${post(204, 'spammy')}</li><li>${post(205, 'goodfit')}${post(206, 'tester')}${post(207, 'friend')}</li>`);
+  const shows = () => x.evaluate(() => [...document.querySelectorAll<HTMLElement>('[id^="t20"]')].filter((p) => p.offsetHeight > 1).map((p) => p.id));
+  const all = ['t201', 't203', 't204', 't205', 't206'];
+  // For You recommends the post itself, so it stays.
+  await expect.poll(shows).toEqual(all);
+  const open = (name: string) => x.evaluate((n) => { for (const t of document.querySelectorAll('[role=tab]')) t.setAttribute('aria-selected', String(t.textContent === n)); }, name);
+  await open('Following');
+  await expect.poll(shows).toEqual(['t203', 't204', 't205', 't206']);
+  // The page's own thread is the same: goodfit, with a hidden reply from tiny.
+  await visible([105], [101]);
+  // It comes back with the reply.
+  const save = (settings: object) => panel.evaluate((s) => (globalThis as any).chrome.storage.local.set({ settings: s }), settings);
+  await save({ minFollowers: 15 });
+  await expect.poll(shows).toEqual(['t201', 't202', 't203', 't204', 't205', 't206', 't207']);
+  // A post by someone you follow belongs there by itself.
+  await save({ maxFollowers: 100 });
+  await x.evaluate((html) => document.querySelector('#list')!.insertAdjacentHTML('afterbegin', html), `<li>${post(208, 'friend')}${post(209, 'goodfit')}</li>`);
+  await expect.poll(shows).toEqual(['t208', 't202', 't206', 't207']);
+});
+
 test('a thread with hidden posts does not look joined to the next post', async () => {
   // Three posts in one item, with X's lines between them, then a post on its own.
   const ids = [101, 102, 105];

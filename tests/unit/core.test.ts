@@ -233,7 +233,7 @@ describe('X adapter', () => {
   });
   it('reads both counts in both X formats', () => {
     for (const data of [timeline([p]), newTimeline([p])])
-      expect(read(data)).toEqual({ accounts: new Map([['alice', { followers: 443, following: 2 }]]), likes: new Map(), ads: new Set(), articles: new Map([['1', false]]), contents: new Map([['1', { media: false, link: false, quote: false }]]), unreadable: false });
+      expect(read(data)).toEqual({ accounts: new Map([['alice', { followers: 443, following: 2 }]]), follows: new Set(), likes: new Map(), ads: new Set(), articles: new Map([['1', false]]), contents: new Map([['1', { media: false, link: false, quote: false }]]), unreadable: false });
   });
   it('skips partial profiles, and flags formats it cannot read', () => {
     expect(read({ __typename: 'User', core: { screen_name: 'Alice' } }).accounts.size).toBe(0);

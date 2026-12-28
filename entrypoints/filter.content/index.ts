@@ -101,6 +101,23 @@ export default defineContentScript({
       return pacer.place(id || handle, now, MAX_REMOVED_PER_MINUTE);
     };
 
+    /** How to hide each post, with null for the ones that show. */
+    const decide = (posts: ShownPost[], feed: LiveCount['feed']) => {
+      const hows = new Map(posts.map((shown) => [shown, howToHide(shown)]));
+      // Articles come from anyone, so there a hidden reply changes nothing.
+      if (!ready || feed !== 'following' || range.articlesOnly) return hows;
+      // Following shows a stranger's post because someone you follow replied to it. With the reply hidden, the post goes too.
+      const below = new Map<Element, { author: string; shows: boolean }>(); // the end of each thread, and whether any later post shows
+      for (const shown of [...posts].reverse()) {
+        const { cell, id, handle } = shown;
+        const thread = below.get(cell);
+        const belongs = !thread || thread.shows || handle === thread.author || handle === me || facts.follows(handle);
+        if (!belongs && !hows.get(shown)) hows.set(shown, pacer.place(id || handle, Date.now(), MAX_REMOVED_PER_MINUTE));
+        below.set(cell, { author: thread?.author ?? handle, shows: !!thread?.shows || !hows.get(shown) });
+      }
+      return hows;
+    };
+
     /** Starts counting, and looking, from the beginning. */
     const startOver = () => {
       met.clear();
@@ -251,8 +268,7 @@ export default defineContentScript({
         const keep = new Set<Element>();
         const failed: (ShownPost & { how: How })[] = [];
         const posts = findPosts(document);
-        for (const shown of posts) {
-          const how = howToHide(shown);
+        for (const [shown, how] of decide(posts, feed)) {
           const about = facts.about(shown.id, shown.handle);
           const key = shown.id || shown.handle;
           if (ready && !met.has(key)) {

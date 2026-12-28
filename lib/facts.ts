@@ -8,6 +8,7 @@ import type { ReadResult } from './x-adapter';
  */
 export function createFacts() {
   const accounts = new Map<string, Counts>();
+  const follows = new Set<string>();
   const likes = new Map<string, number>();
   const ads = new Set<string>();
   const articles = new Set<string>();
@@ -25,11 +26,13 @@ export function createFacts() {
           following: known?.following ?? next.following,
         });
       }
+      for (const handle of r.follows) follows.add(handle);
       for (const [id, count] of r.likes) if (!likes.has(id)) likes.set(id, count);
       for (const id of r.ads) ads.add(id);
       for (const [id, isArticle] of r.articles) if (isArticle) articles.add(id);
       for (const [id, content] of r.contents) contents.set(id, addContent(content, contents.get(id)));
     },
+    follows: (handle: string) => follows.has(handle),
     about: (id: string, handle: string): PostFacts => ({
       author: accounts.get(handle), likes: likes.get(id), content: contents.get(id),
       isAd: ads.has(id), isArticle: articles.has(id),

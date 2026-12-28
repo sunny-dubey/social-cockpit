@@ -17,6 +17,8 @@ For the last three, drag the slider or type a number such as `5k`. Set a minimum
 
 Filters work on your **For You** and **Following** tabs, and include people you follow. Your own posts always show, except with **Articles** on. Lists, search and profiles are left alone.
 
+In **Following**, X also shows posts from people you don't follow when someone you follow replies to them. If your filters hide the reply, that post is hidden too, except with **Articles** on.
+
 The birds in the panel are your latest posts: white ones are showing, faded ones are hidden.
 
 ## Update

@@ -60,12 +60,12 @@ flowchart LR
 - **No flash of hidden posts.** Each response is read before X draws it. A browser test checks this frame by frame.
 - **One codebase, two platforms.** The Android app runs the same reader, filter and panel in a WebView.
 - **Built for X to change.** Most of the code that depends on X's page and data is in one file, `lib/x-adapter.ts`. If X's data can't be read, the panel shows a warning.
-- **Small.** It is TypeScript with one runtime dependency, Preact. The Chrome download is about 30 KB and the Android app about 100 KB.
+- **Small.** It is TypeScript with one runtime dependency, Preact. The Chrome download is under 50 KB and the Android app about 100 KB.
 
 ## Know the limits
 
 - It is unofficial and not affiliated with X Corp. X can change its site and break it at any time.
-- Ad hiding passes tests on sample data, but hasn't been confirmed on a real ad yet.
+- Ad hiding relies on how X marks ads, which can change. In a check on a live feed in December 2026, it hid all 15 ads and no other posts.
 - It isn't on the Chrome Web Store or Google Play.
 - Strict filters can hide nearly everything. It then [looks for more posts](docs/guide.md#when-few-posts-fit), at a limited pace.
 

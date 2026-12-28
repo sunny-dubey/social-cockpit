@@ -1,7 +1,9 @@
+import { findNewPosts } from '../../lib/x-adapter';
+
 export type Notice =
   | { kind: 'loading' }
   | { kind: 'updating' }
-  | { kind: 'searching' }
+  | { kind: 'searching'; sky: boolean } // as the sky, or as the bubble. It never changes from one to the other
   | { kind: 'empty'; checked: number; tip: string }
   | { kind: 'few'; found: number; checked: number; tip: string } // still looking
   | { kind: 'paused'; found: number; checked: number; tip: string };
@@ -12,6 +14,9 @@ export interface Room { left: number; top: number; width: number; height: number
 const BIRD = 'M-12-3Q-5-9 0 0 5-9 12-3 5-4 0 4-5-4-12-3Z';
 const BIRDS = 20;
 const SKY_HEIGHT = 200;
+const BUBBLE_HEIGHT = 40;
+/** On the page while the sky shows, so X's own loading sign does not cover its words. */
+const SKY_SHOWN = 'data-social-cockpit-sky';
 const part = (n: number) => n - Math.floor(n);
 const birds = Array.from({ length: BIRDS }, (_, i) => {
   const n = i + 1;
@@ -30,7 +35,9 @@ const STYLE = `
 .box { position: fixed; z-index: 9999; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
   box-sizing: border-box; width: max-content; max-width: min(440px, calc(100vw - 24px)); padding: 9px 16px; border-radius: 22px;
   background: #1d9bf0; color: #03131f; box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
-  font: 600 14px/1.35 -apple-system, system-ui, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; }
+  font: 600 14px/1.35 -apple-system, system-ui, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums;
+  transition: opacity 0.18s ease-out, display 0.18s allow-discrete; }
+@starting-style { .box:not(.sky) { opacity: 0; } }
 .pill { flex: none; width: 24px; height: 16px; fill: #fff; }
 .pill path { animation: fly 0.45s ease-in-out infinite alternate; }
 @keyframes fly { from { transform: translateY(-2px) scaleY(1.15); } to { transform: translateY(2px) scaleY(0.45); } }
@@ -39,7 +46,7 @@ button:hover { background: #0c2a40; }
 button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .scene { display: none; }
 
-.sky { z-index: 0; transform: none; align-items: flex-start; justify-content: space-between; max-width: none; padding: 16px 20px; border-radius: 0; overflow: hidden;
+.sky { z-index: 0; transform: none; transition: none; /* it must be gone the moment posts take its place */ align-items: flex-start; justify-content: space-between; max-width: none; padding: 16px 20px; border-radius: 0; overflow: hidden;
   background: linear-gradient(#075a9e, #1d9bf0 82%); color: #fff; box-shadow: none; font-size: 16px; pointer-events: none; animation: arrive 0.3s ease-out; }
 .sky .pill { display: none; }
 .sky .scene { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -53,8 +60,9 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .still .bird { fill: #04345c; opacity: 0.5; }
 @keyframes arrive { from { opacity: 0; } }
 @keyframes glide { from { transform: translate(-3px, -3px) scaleY(1.1); } to { transform: translate(3px, 3px) scaleY(0.5); } }
-@media (prefers-reduced-motion: reduce) { .sky, .pill path, .bird { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sky, .pill path, .bird { animation: none; } .box { transition: none; } }
 [hidden] { display: none; }
+.box[hidden] { opacity: 0; }
 `;
 
 const n = (value: number) => value.toLocaleString('en-US');
@@ -94,10 +102,17 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
   root.querySelectorAll<SVGElement>('.bird').forEach((el, i) => { el.style.animationDelay = `${-part(i * 0.37) * 1.4}s`; });
   button.addEventListener('click', onMore);
 
+  let current: Notice | null = null;
   const place = () => {
-    if (box.hidden) return;
-    const room = findRoom();
+    if (!current) return;
+    const bubble = current.kind === 'searching' && !current.sky;
+    const room = bubble ? null : findRoom();
+    // The posts are here, so the sky's work is done.
+    const done = current.kind === 'searching' && current.sky && !room;
+    if (box.hidden !== done) box.hidden = done;
+    if (done) return document.documentElement.removeAttribute(SKY_SHOWN);
     box.classList.toggle('sky', !!room);
+    document.documentElement.toggleAttribute(SKY_SHOWN, !!room);
     if (room) {
       const { color, dark } = pageColor();
       box.style.setProperty('--page', color);
@@ -112,14 +127,18 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
     const bar = document.querySelector('[role="tablist"]')?.getBoundingClientRect();
     box.style.width = box.style.height = '';
     box.style.left = bar?.width ? `${bar.left + bar.width / 2}px` : '50%';
-    box.style.top = `${Math.max(bar?.bottom ?? 0, 0) + 12}px`;
+    const top = Math.max(bar?.bottom ?? 0, 0) + 12;
+    // X's button for new posts floats in the same place.
+    const more = findNewPosts(document)?.getBoundingClientRect();
+    box.style.top = `${more?.height && more.bottom > top && more.top < top + BUBBLE_HEIGHT ? more.bottom + 8 : top}px`;
   };
   return {
     place,
     show(notice: Notice | null) {
       if (!host.isConnected) document.documentElement.append(host);
-      if (box.hidden !== !notice) box.hidden = !notice;
-      if (!notice) return;
+      current = notice;
+      if (!notice) box.hidden ||= true;
+      if (!notice) return document.documentElement.removeAttribute(SKY_SHOWN);
       const next = say(notice);
       if (text.textContent !== next) text.textContent = next;
       box.dataset.kind = notice.kind;
@@ -129,6 +148,9 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
       bird.toggleAttribute('hidden', paused || notice.kind === 'empty' || notice.kind === 'few');
       place();
     },
-    remove: () => host.remove(),
+    remove() {
+      host.remove();
+      document.documentElement.removeAttribute(SKY_SHOWN);
+    },
   };
 }

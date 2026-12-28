@@ -24,10 +24,11 @@ The birds in the panel are your latest posts: white ones are showing, faded ones
 - **No API key.** It uses the numbers X already sends to the page.
 - **No server and no sign-up.** You only need your normal X login, and Social Cockpit never sees your password.
 - **No tracking.** Your settings stay in your browser or on your phone.
+- **Open source.** Anyone can read the code and check these claims.
 
 ## Install in Chrome
 
-You need desktop Chrome 123 or later, and [Node](https://nodejs.org) 22 or later to build it. Other Chromium browsers may work but are untested.
+You need desktop Chrome 123 or later, and [Node](https://nodejs.org) 22.12 or later to build it. Other Chromium browsers may work but are untested.
 
 ```bash
 git clone https://github.com/sunny-dubey/social-cockpit.git
@@ -86,11 +87,14 @@ Strict filters can hide nearly everything. Social Cockpit then keeps looking whi
 
 ## Develop
 
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, how the code works and how to send a change.
+
+Social Cockpit is an overlay client for X, not a standalone app. The Chrome extension uses content scripts on X's own pages, and the Android app is a WebView wrapper that injects the same scripts. X supplies the login, posts and navigation, so build and test every change as a layer on X.
+
 ```bash
 npm install
 npm run dev        # live reload in Chrome
-npm run typecheck
-npm test           # unit tests
+npm run check      # type check and unit tests
 npx playwright install chromium
 npm run test:e2e   # the real extension and the app's scripts, on a mock X page
 ```
@@ -109,7 +113,7 @@ npm run test:e2e   # the real extension and the app's scripts, on a mock X page
 
 ### Android
 
-To work on it, use a virtual phone named `social-cockpit` or a real one connected with USB debugging on:
+To work on it, use a virtual phone named `social-cockpit` ([how to create it](CONTRIBUTING.md#create-the-virtual-phone)) or a real one connected with USB debugging on:
 
 - `npm run android:run` starts the virtual phone if no phone is connected, then builds, installs and opens the app.
 - `npm run android:dev` does the same again each time you save a change.
@@ -121,3 +125,7 @@ To work on it, use a virtual phone named `social-cockpit` or a real one connecte
 Set the version in `package.json`, then push a tag that matches it, such as `v0.20.2`. GitHub Actions runs the tests, builds the Chrome zip and the signed Android app, and attaches both to a release.
 
 The Android signing key is kept outside the project, in `~/.android/social-cockpit/`, and in the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`. Back that folder up: without the key, nobody can update an app they already installed.
+
+## License
+
+[MIT](LICENSE)

@@ -45,7 +45,16 @@ async function phone() {
 
 function install(id) {
   if (!run('npm', ['run', '--silent', 'android:apk', '--', '-q'])) return false;
-  if (!run(adbPath, ['-s', id, 'install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk'])) return false;
+  const put = adb('-s', id, 'install', '-r', join(project, 'android/app/build/outputs/apk/debug/app-debug.apk'));
+  const said = `${put.stdout ?? ''}${put.stderr ?? ''}`.trim();
+  if (said) console.log(said);
+  if (put.status !== 0) {
+    if (said.includes('INSTALL_FAILED_UPDATE_INCOMPATIBLE'))
+      console.error(`\nThe phone has a copy of Social Cockpit signed with another key, which this build can't update.
+Remove it, then run this again. That signs you out of X in the app and clears your filters:
+  "${adbPath}" -s ${id} uninstall ${APP}`);
+    return false;
+  }
   const ok = run(adbPath, ['-s', id, 'shell', 'am', 'start', '-n', `${APP}/.MainActivity`]);
   if (ok) console.log(`Social Cockpit is open on ${id}.`);
   return ok;

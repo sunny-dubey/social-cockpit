@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- icon.svg in motion: turn the dial up and the noise leaves the sky. It starts, ends and (with reduced motion) stays as icon.svg. -->
+  <style>
+    .knob, .level, .roll, .bank, .noise { animation: 7s ease-in-out infinite; }
+    .knob, .roll { transform-origin: 256px 256px; }
+    .knob { transform: rotate(180deg); animation-name: knob; }
+    .level { stroke-dasharray: 270 540; stroke-dashoffset: 90; animation-name: level; }
+    .roll { transform: rotate(8deg); animation-name: roll; }
+    .bank { transform: rotate(-12deg); animation-name: bank; }
+    .noise { fill: #fff; opacity: 0; }
+    .n1 { animation-name: n1; } .n2 { animation-name: n2; } .n3 { animation-name: n3; }
+    @keyframes knob { 0%, 10%, 82%, 100% { transform: rotate(180deg); } 36%, 50% { transform: rotate(40deg); } }
+    @keyframes level { 0%, 10%, 82%, 100% { stroke-dashoffset: 90; } 36%, 50% { stroke-dashoffset: 230; } }
+    @keyframes roll { 0%, 10%, 82%, 100% { transform: rotate(8deg); } 36%, 50% { transform: rotate(-8deg); } }
+    @keyframes bank { 0%, 10%, 82%, 100% { transform: rotate(-12deg); } 36%, 50% { transform: rotate(12deg); } }
+    @keyframes n1 { 0%, 26%, 64%, 100% { opacity: 0; transform: translateY(70px); } 36%, 55% { opacity: .85; transform: none; } }
+    @keyframes n2 { 0%, 22%, 71%, 100% { opacity: 0; transform: translateY(70px); } 32%, 62% { opacity: .85; transform: none; } }
+    @keyframes n3 { 0%, 18%, 78%, 100% { opacity: 0; transform: translateY(70px); } 28%, 69% { opacity: .85; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .knob, .level, .roll, .bank, .noise { animation: none; } }
+  </style>
+  <defs>
+    <linearGradient id="cabin" x2="0" y2="1"><stop stop-color="#0d2f4c"/><stop offset="1" stop-color="#061726"/></linearGradient>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#075a9e"/><stop offset="1" stop-color="#1d9bf0"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#cabin)"/>
+  <circle cx="256" cy="256" r="156" fill="url(#sky)"/>
+  <path class="roll" d="M107.6 304H404.4A156 156 0 0 1 107.6 304Z" fill="#8ccbf7"/>
+  <g>
+    <g transform="translate(186 158) scale(0.2)"><path class="noise n1" d="M0 -22C-40 -92 -116 -138 -200 -62C-112 -68 -54 22 0 92ZM0 -22C40 -92 116 -138 200 -62C112 -68 54 22 0 92Z"/></g>
+    <g transform="translate(256 132) scale(0.17)"><path class="noise n2" d="M0 -22C-40 -92 -116 -138 -200 -62C-112 -68 -54 22 0 92ZM0 -22C40 -92 116 -138 200 -62C112 -68 54 22 0 92Z"/></g>
+    <g transform="translate(322 162) scale(0.22)"><path class="noise n3" d="M0 -22C-40 -92 -116 -138 -200 -62C-112 -68 -54 22 0 92ZM0 -22C40 -92 116 -138 200 -62C112 -68 54 22 0 92Z"/></g>
+  </g>
+  <g transform="translate(256 262) scale(0.68)"><g class="bank"><path d="M0 -22C-40 -92 -116 -138 -200 -62C-112 -68 -54 22 0 92Z" fill="#fff"/><path d="M0 -22C40 -92 116 -138 200 -62C112 -68 54 22 0 92Z" fill="#cbe6fb"/></g></g>
+  <g fill="none" stroke-width="26" stroke-linecap="round">
+    <path d="M123.1 388.9A188 188 0 1 1 388.9 388.9" stroke="#1d4f78"/>
+    <path class="level" pathLength="270" d="M123.1 388.9A188 188 0 1 1 388.9 388.9" stroke="#fff"/>
+  </g>
+  <circle class="knob" cx="123.1" cy="388.9" r="40" fill="#fff"/>
+</svg>

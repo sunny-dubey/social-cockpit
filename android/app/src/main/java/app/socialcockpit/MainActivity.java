@@ -518,7 +518,7 @@ public final class MainActivity extends Activity {
 
     private void addButton() {
         button = new ImageButton(this);
-        button.setImageResource(R.drawable.bird);
+        button.setImageResource(R.drawable.logo);
         button.setBackgroundResource(R.drawable.round_button);
         button.setElevation(dp(4));
         button.setContentDescription("Filters. Hold to refresh the page.");

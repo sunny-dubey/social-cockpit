@@ -93,7 +93,7 @@ const button = () => { const b = find('Filters'); return b && b.r > 0 && b.l >= 
 async function openPanel() {
   if (await isOpen()) return;
   await feed.run('scrollTo(0,0)');
-  const b = await until('the bird button', button);
+  const b = await until('the logo button', button);
   tap(b.x, b.y);
   await until('the panel to open', isOpen, 4_000);
 }
@@ -146,7 +146,7 @@ const checks = [
     ensure(got === want, `installed ${got}, project ${want}`);
     return got;
   }],
-  ['bird button opens the panel, and X keeps running behind it', async () => { await closePanel(); await openPanel(); await wait(500); shot('panel'); }],
+  ['logo button opens the panel, and X keeps running behind it', async () => { await closePanel(); await openPanel(); await wait(500); shot('panel'); }],
   ['no filters: everything shows', async () => { await openPanel(); await clear(); return exact(await judged(), () => true); }],
   ...Object.entries(TYPES).map(([key, label]) => [`only ${label.toLowerCase()}`, async () => {
     await openPanel(); await clear();

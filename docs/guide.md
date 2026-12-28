@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="../assets/icon-animated.svg" width="96" height="96" alt="Social Cockpit logo">
+</p>
+
 # Guide
 
 How Social Cockpit behaves in detail. To install it, see the [README](../README.md#install).
@@ -31,8 +35,8 @@ The birds in the panel are your latest posts: white ones are showing, faded ones
 
 ## Android app
 
-- The round bird button opens the filters.
-- Pull the feed down, or hold the bird button, to refresh.
+- The round logo button opens the filters.
+- Pull the feed down, or hold the logo button, to refresh.
 - Links to other sites open in your browser.
 - Log in with your X username and password. Google doesn't allow its sign-in in apps like this.
 

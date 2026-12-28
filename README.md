@@ -2,6 +2,8 @@
 
 **Take control of your Twitter (X) feed.** Choose whose posts you see by followers, following and likes, pick the kinds of post you want, and hide ads. It works as a Chrome extension and as an Android app.
 
+![The feed gets shorter as the followers and likes sliders move](assets/demo.gif)
+
 ## What each control does
 
 | Control | What you see when it is on |

@@ -103,10 +103,9 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
   button.addEventListener('click', onMore);
 
   let current: Notice | null = null;
-  const place = () => {
+  const isBubble = () => current?.kind === 'searching' && !current.sky;
+  const put = (room: Room | null) => {
     if (!current) return;
-    const bubble = current.kind === 'searching' && !current.sky;
-    const room = bubble ? null : findRoom();
     // The posts are here, so the sky's work is done.
     const done = current.kind === 'searching' && current.sky && !room;
     if (box.hidden !== done) box.hidden = done;
@@ -133,8 +132,9 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
     box.style.top = `${more?.height && more.bottom > top && more.top < top + BUBBLE_HEIGHT ? more.bottom + 8 : top}px`;
   };
   return {
-    place,
-    show(notice: Notice | null) {
+    /** Measures again, for when the page scrolls or changes size. */
+    place: () => { if (current) put(isBubble() ? null : findRoom()); },
+    show(notice: Notice | null, room: Room | null) {
       if (!host.isConnected) document.documentElement.append(host);
       current = notice;
       if (!notice) box.hidden ||= true;
@@ -146,7 +146,7 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
       button.hidden = !paused;
       box.classList.toggle('still', paused); // birds only fly while something is happening
       bird.toggleAttribute('hidden', paused || notice.kind === 'empty' || notice.kind === 'few');
-      place();
+      put(isBubble() ? null : room);
     },
     remove() {
       host.remove();

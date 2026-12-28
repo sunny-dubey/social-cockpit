@@ -116,8 +116,7 @@ export default defineContentScript({
     let skyUp = false; // the looking message is showing as the sky
     let lastRoom: { at: number; room: Room } | undefined;
     /** The empty part of the feed below the last post that shows, if there is enough of it. Only in X's rebuilt layout. */
-    const findRoom = (): Room | null => {
-      const placeholder = findPlaceholder(document);
+    const findRoom = (placeholder = findPlaceholder(document)): Room | null => {
       const list = placeholder ?? document.querySelector(`li[${HIDDEN}]`)?.parentElement;
       // Menus and windows open over the feed.
       if (!metFeed || !list || document.querySelector('[role="dialog"], [role="menu"]')) return null;
@@ -143,13 +142,13 @@ export default defineContentScript({
       }
       return tip.text;
     };
-    const currentNotice = (): Notice | null => {
+    const currentNotice = (placeholder: Element | null, space: Room | null): Notice | null => {
       if (!metFeed) return null;
-      if (findPlaceholder(document)) return findRoom() && { kind: 'loading' };
+      if (placeholder) return space && { kind: 'loading' };
       if (!ready) return null;
       if (updating) return { kind: 'updating' };
       const counts = { found: shownCount, checked: met.size };
-      const room = !!findRoom();
+      const room = !!space;
       if (pacer.paused() && !room) return { kind: 'paused', ...counts, tip: currentTip() };
       if (!shownCount && met.size >= EMPTY_AFTER) return { kind: 'empty', checked: met.size, tip: currentTip() };
       const now = Date.now();
@@ -219,7 +218,10 @@ export default defineContentScript({
     const notice = createNotice(lookForMore, findRoom);
     let noticeTimer: number | undefined;
     const updateNotice = () => {
-      notice.show(currentNotice());
+      // Measuring makes the browser lay out the page, so do it once and share the answer.
+      const placeholder = metFeed && findPlaceholder(document);
+      const room = metFeed && (ready || placeholder) ? findRoom(placeholder) : null;
+      notice.show(currentNotice(placeholder, room), room);
       clearTimeout(noticeTimer);
       if (searchSince || searchShown) noticeTimer = ctx.setTimeout(updateNotice, 250);
     };
@@ -239,7 +241,8 @@ export default defineContentScript({
         me = readMe(document) ?? me;
         const keep = new Set<Element>();
         const failed: (ShownPost & { how: How })[] = [];
-        for (const shown of findPosts(document)) {
+        const posts = findPosts(document);
+        for (const shown of posts) {
           const how = howToHide(shown);
           const about = facts.about(shown.id, shown.handle);
           const key = shown.id || shown.handle;
@@ -260,7 +263,7 @@ export default defineContentScript({
         }
         // X joins the posts of a thread with a line. Without its neighbor, a post would seem joined to an unrelated one.
         let before: ShownPost | undefined;
-        for (const shown of findPosts(document)) {
+        for (const shown of posts) {
           if (before?.cell === shown.cell && keep.has(shown.cell)) {
             const [above, below] = [hide.has(before.post), hide.has(shown.post)];
             if (below && !above) last.add(before.post);

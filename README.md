@@ -10,9 +10,10 @@
 
 **Your X (Twitter) feed, your rules.** Filter posts by followers, likes and type, and hide ads. No API key, no server, no tracking.
 
+https://github.com/user-attachments/assets/fd080db7-1d9a-4f94-884f-95fb80b3f779
+
 <p align="center">
-  <img src="assets/demo.gif" width="560" alt="Low-follower and low-like posts leave the feed as two sliders move"><br>
-  <sub>The real extension on a sample feed with made-up posts.</sub>
+  <sub>The real extension and Android app on a sample feed with made-up posts. The video starts muted.</sub>
 </p>
 
 ## Install

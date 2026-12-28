@@ -10,9 +10,10 @@
 
 **Your X (Twitter) feed, your rules.** Filter posts by followers, likes and type, and hide ads. No API key, no server, no tracking.
 
+https://github.com/user-attachments/assets/fd080db7-1d9a-4f94-884f-95fb80b3f779
+
 <p align="center">
-  <img src="assets/demo.gif" width="560" alt="Low-follower and low-like posts leave the feed as two sliders move"><br>
-  <sub>The real extension on a sample feed with made-up posts.</sub>
+  <sub>The real extension and Android app on a sample feed with made-up posts. The video starts muted.</sub>
 </p>
 
 ## Install
@@ -59,12 +60,12 @@ flowchart LR
 - **No flash of hidden posts.** Each response is read before X draws it. A browser test checks this frame by frame.
 - **One codebase, two platforms.** The Android app runs the same reader, filter and panel in a WebView.
 - **Built for X to change.** Most of the code that depends on X's page and data is in one file, `lib/x-adapter.ts`. If X's data can't be read, the panel shows a warning.
-- **Small.** It is TypeScript with one runtime dependency, Preact. The Chrome download is about 30 KB and the Android app about 100 KB.
+- **Small.** It is TypeScript with one runtime dependency, Preact. The Chrome download is under 50 KB and the Android app about 100 KB.
 
 ## Know the limits
 
 - It is unofficial and not affiliated with X Corp. X can change its site and break it at any time.
-- Ad hiding passes tests on sample data, but hasn't been confirmed on a real ad yet.
+- Ad hiding relies on how X marks ads, which can change. In a check on a live feed in December 2026, it hid all 15 ads and no other posts.
 - It isn't on the Chrome Web Store or Google Play.
 - Strict filters can hide nearly everything. It then [looks for more posts](docs/guide.md#when-few-posts-fit), at a limited pace.
 

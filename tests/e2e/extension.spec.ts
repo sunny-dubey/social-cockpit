@@ -234,11 +234,22 @@ test('holds the post you are reading in place when posts above it change', async
   await x.bringToFront();
   const save = (minFollowers: number) => panel.evaluate((n) => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: n } }), minFollowers);
   for (const min of [0, 300]) {
+    // The second time, X also draws every post again in a new box, just after the change.
+    if (min) await x.evaluate(() => {
+      const list = document.getElementById('list')!;
+      const redraw = new MutationObserver(() => {
+        redraw.disconnect();
+        for (const row of [...list.children]) row.replaceWith(row.cloneNode(true));
+        (window as any).redrawn = true;
+      });
+      redraw.observe(list, { subtree: true, attributeFilter: ['data-social-cockpit-hidden'] });
+    });
     await save(min);
     await expect(x.locator('#p1030')).toBeVisible({ visible: !min });
     await x.waitForTimeout(700);
     expect(Math.abs((await top()) - start)).toBeLessThanOrEqual(2);
   }
+  expect(await x.evaluate(() => (window as any).redrawn)).toBe(true);
 });
 
 test('does not flash the looking message when a fitting post follows soon', async () => {

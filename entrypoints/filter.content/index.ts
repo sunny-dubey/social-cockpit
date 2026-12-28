@@ -4,7 +4,7 @@ import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createFacts } from '../../lib/facts';
 import { createPacer } from '../../lib/pacer';
 import {
-  currentFeed, findNewPosts, findPlaceholder, findPosts, hasDraft, openForYou, READER_EVENT, readMe, readTimeline, type ShownPost,
+  currentFeed, findNewPosts, findPlaceholder, findPosts, hasDraft, matters, openForYou, READER_EVENT, readMe, readTimeline, stillShows, type ShownPost,
 } from '../../lib/x-adapter';
 import {
   COUNT_REQUEST, DEFAULT_RANGE, loadRange, onRange, sameRange, shouldShow, suggestChange, type LiveCount, type MetPost, type PostFacts, type Range,
@@ -23,7 +23,7 @@ const REPLY_TO = 'data-social-cockpit-reply-to';
 const MAX_REMOVED_PER_MINUTE = 300;
 const RETURN_KEY = 'social-cockpit:return-to-for-you';
 // Gathers quick changes, so the feed changes once and not post by post.
-const APPLY_DELAY_MS = 350;
+const APPLY_DELAY_MS = 150;
 // This many hidden posts in a row count as searching, until no new post has come for a while.
 const SEARCH_AFTER = 10;
 const SEARCH_QUIET_MS = 2_500;
@@ -116,11 +116,9 @@ export default defineContentScript({
     let skyUp = false; // the looking message is showing as the sky
     let lastRoom: { at: number; room: Room } | undefined;
     /** The empty part of the feed below the last post that shows, if there is enough of it. Only in X's rebuilt layout. */
-    const findRoom = (): Room | null => {
-      const placeholder = findPlaceholder(document);
+    const findRoom = (placeholder = findPlaceholder(document)): Room | null => {
       const list = placeholder ?? document.querySelector(`li[${HIDDEN}]`)?.parentElement;
-      // Menus and windows open over the feed.
-      if (!metFeed || !list || document.querySelector('[role="dialog"], [role="menu"]')) return null;
+      if (!metFeed || !list) return null;
       const { left, width, top: start } = list.getBoundingClientRect();
       // A row being stretched still ends where its post does.
       const end = (row: Element) => ((row.hasAttribute(STRETCH) && row.firstElementChild) || row).getBoundingClientRect().bottom;
@@ -128,7 +126,11 @@ export default defineContentScript({
       const tabs = document.querySelector('[role="tablist"]')?.getBoundingClientRect().bottom ?? 0;
       const now = performance.now();
       const height = innerHeight - (innerWidth < PHONE_WIDTH ? PHONE_BAR : 0) - top;
-      if (top >= tabs && height >= MIN_ROOM) lastRoom = { at: now, room: { left, top, width, height } };
+      const fits = top >= tabs && height >= MIN_ROOM;
+      if (!fits && (!lastRoom || now - lastRoom.at >= ROOM_STAYS_MS)) return null;
+      // Menus and windows open over the feed. Checked last, because looking for one searches the whole page.
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return null;
+      if (fits) lastRoom = { at: now, room: { left, top, width, height } };
       if (!lastRoom || now - lastRoom.at >= ROOM_STAYS_MS) return null;
       // A post has taken the place already.
       const { room } = lastRoom;
@@ -143,13 +145,13 @@ export default defineContentScript({
       }
       return tip.text;
     };
-    const currentNotice = (): Notice | null => {
+    const currentNotice = (placeholder: Element | null, space: Room | null): Notice | null => {
       if (!metFeed) return null;
-      if (findPlaceholder(document)) return findRoom() && { kind: 'loading' };
+      if (placeholder) return space && { kind: 'loading' };
       if (!ready) return null;
       if (updating) return { kind: 'updating' };
       const counts = { found: shownCount, checked: met.size };
-      const room = !!findRoom();
+      const room = !!space;
       if (pacer.paused() && !room) return { kind: 'paused', ...counts, tip: currentTip() };
       if (!shownCount && met.size >= EMPTY_AFTER) return { kind: 'empty', checked: met.size, tip: currentTip() };
       const now = Date.now();
@@ -179,7 +181,7 @@ export default defineContentScript({
     const inView = () =>
       findPosts(document)
         .filter(({ post }) => !post.closest(`[${HIDDEN}]`))
-        .map(({ id, post }) => ({ id, box: post.getBoundingClientRect() }))
+        .map((shown) => ({ ...shown, box: shown.post.getBoundingClientRect() }))
         .filter(({ box }) => box.height > 0 && box.bottom > 60 && box.top < innerHeight)
         .sort((a, b) => a.box.top - b.box.top);
     let release = () => {};
@@ -194,16 +196,22 @@ export default defineContentScript({
       release = () => signal.abort();
       for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'])
         addEventListener(type, release, { passive: true, capture: true, signal: signal.signal });
+      /** Where a post is now, if it shows. */
+      const topOf = (post: Element) => {
+        const box = post.getBoundingClientRect();
+        return box.height > 0 && !post.closest(`[${HIDDEN}]`) ? box.top : undefined;
+      };
       const step = () => {
         if (signal.signal.aborted) return;
         if (performance.now() > until || ctx.isInvalid) return release();
-        const tops = new Map<string, number>();
-        for (const { id, post } of findPosts(document)) {
-          const box = post.getBoundingClientRect();
-          if (box.height > 0 && !post.closest(`[${HIDDEN}]`)) tops.set(id, box.top);
+        let kept = before.find((shown) => stillShows(shown) && topOf(shown.post) !== undefined);
+        if (!kept) {
+          // X may have drawn the posts again in other boxes, so look for them once more.
+          const boxes = new Map(findPosts(document).map(({ id, post }) => [id, post]));
+          for (const shown of before) shown.post = boxes.get(shown.id) ?? shown.post;
+          kept = before.find(({ id, post }) => boxes.has(id) && topOf(post) !== undefined);
         }
-        const kept = before.find(({ id }) => tops.has(id));
-        const moved = kept ? tops.get(kept.id)! - kept.box.top : 0;
+        const moved = kept ? topOf(kept.post)! - kept.box.top : 0;
         if (Math.abs(moved) >= 1) scrollBy({ top: moved, behavior: 'instant' });
         requestAnimationFrame(step);
       };
@@ -219,7 +227,10 @@ export default defineContentScript({
     const notice = createNotice(lookForMore, findRoom);
     let noticeTimer: number | undefined;
     const updateNotice = () => {
-      notice.show(currentNotice());
+      // Measuring makes the browser lay out the page, so do it once and share the answer.
+      const placeholder = metFeed && findPlaceholder(document);
+      const room = metFeed && (ready || placeholder) ? findRoom(placeholder) : null;
+      notice.show(currentNotice(placeholder, room), room);
       clearTimeout(noticeTimer);
       if (searchSince || searchShown) noticeTimer = ctx.setTimeout(updateNotice, 250);
     };
@@ -239,7 +250,8 @@ export default defineContentScript({
         me = readMe(document) ?? me;
         const keep = new Set<Element>();
         const failed: (ShownPost & { how: How })[] = [];
-        for (const shown of findPosts(document)) {
+        const posts = findPosts(document);
+        for (const shown of posts) {
           const how = howToHide(shown);
           const about = facts.about(shown.id, shown.handle);
           const key = shown.id || shown.handle;
@@ -260,7 +272,7 @@ export default defineContentScript({
         }
         // X joins the posts of a thread with a line. Without its neighbor, a post would seem joined to an unrelated one.
         let before: ShownPost | undefined;
-        for (const shown of findPosts(document)) {
+        for (const shown of posts) {
           if (before?.cell === shown.cell && keep.has(shown.cell)) {
             const [above, below] = [hide.has(before.post), hide.has(shown.post)];
             if (below && !above) last.add(before.post);
@@ -344,14 +356,11 @@ export default defineContentScript({
     };
     browser.runtime.onMessage.addListener(onMessage);
 
-    // Pictures, counts and players change all the time inside posts. Only these can change what is a post, or whose.
-    const MATTERS = '[role="status"], article, [role="article"], [role="tablist"], [role="tab"], a[href]';
-    const matters = (node: Node) => node instanceof Element && (node.matches(MATTERS) || !!node.querySelector(MATTERS));
     let lastPath = location.pathname;
     const observer = new MutationObserver((changes) => {
       const moved = location.pathname !== lastPath;
       lastPath = location.pathname;
-      if (moved || changes.some((c) => c.type === 'attributes' || [...c.addedNodes, ...c.removedNodes].some(matters))) scan();
+      if (moved || changes.some(matters)) scan();
     });
     observer.observe(document, {
       childList: true, subtree: true, attributes: true, // X can reuse a post's box for another post, which only changes its links.

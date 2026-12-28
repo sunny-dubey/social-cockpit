@@ -26,3 +26,15 @@ html li[data-social-cockpit-stretch][data-social-cockpit-stretch] { min-height: 
 [data-social-cockpit-sky] section [role='status']:has(> svg.animate-spin)::before { visibility: hidden; }
 @keyframes social-cockpit-fly { from { transform: translateY(-3px) scaleY(1.15); } to { transform: translateY(3px) scaleY(0.45); } }
 @media (prefers-reduced-motion: reduce) { [data-social-cockpit-feed] section [role='status']::before { animation: none !important; } }
+/* X's old Dim colors. X keeps its dark colors in these variables, so photos, videos and its light mode stay as they are. */
+[data-social-cockpit-dim][data-theme='dark']:root, [data-social-cockpit-dim][data-theme='dark'] [data-theme='dark'] {
+  --x-bg-primary: #15202b; --x-bg-secondary: #1e2732; --x-bg-tertiary: #273340; --x-bg-modal: #15202b; --x-bg-sheets: #15202b; --x-bg-inputs: #273340;
+  --x-btn-secondary: #273340; --x-btn-secondary-hover: #2c3a47; --x-btn-secondary-pressed: #38444d;
+}
+/* X's high contrast setting has its own text and lines. */
+[data-social-cockpit-dim][data-theme='dark']:root:not([data-high-contrast='true']), [data-social-cockpit-dim][data-theme='dark']:not([data-high-contrast='true']) [data-theme='dark'] {
+  --x-fg-primary: #f7f9f9; --x-fg-secondary: #8b98a5; --x-fg-tertiary: #5c6e7e;
+  --x-border-normal: #38444d; --x-border-divider: #38444d; --x-border-hover: #38444d;
+}
+/* X sets this one to black directly. It shows when you scroll past the end. */
+html[data-social-cockpit-dim][data-theme='dark'] { background-color: #15202b !important; }

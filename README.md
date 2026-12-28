@@ -33,6 +33,7 @@ Download the file for your device from the **[latest release](https://github.com
 - **Skip the noise:** set a minimum or maximum for followers, following, the ratio between them, and likes.
 - **Pick the kinds of post you want:** text, media, links, quotes, or only articles.
 - **Hide promoted posts:** this is on from the start.
+- **Bring back Dim:** X's old dark blue replaces black in its dark mode. This is on from the start.
 - **Keep your place:** posts update without a reload, and an unsent post stays put.
 - **Keep it private:** your settings stay on your device, and it never likes, follows or posts.
 

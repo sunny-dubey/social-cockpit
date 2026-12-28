@@ -584,6 +584,15 @@ public final class MainActivity extends Activity {
         return saved.getString(SETTINGS, "null");
     }
 
+    /** Whether X's dark mode uses the Dim colors. On until you turn it off, as in lib/settings.ts. */
+    private boolean dim() {
+        try {
+            return new JSONObject(settings()).optBoolean("dim", true);
+        } catch (JSONException e) {
+            return true; // nothing saved yet
+        }
+    }
+
     private final class PanelBridge {
         @JavascriptInterface
         public String load() {
@@ -601,6 +610,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 saved.edit().putString(SETTINGS, clean).apply();
                 installFilter();
+                matchPhoneTheme();
                 feed.evaluateJavascript("window.__socialCockpit&&window.__socialCockpit.set(" + clean + ")", null);
             });
         }
@@ -658,11 +668,12 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation") // Older versions need the older calls. Newer ones ignore the colors.
     private void matchPhoneTheme() {
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        int background = getColor(R.color.background);
+        boolean dim = dim();
+        int background = getColor(dim ? R.color.background_dim : R.color.background);
         Window window = getWindow();
         root.setBackgroundColor(background);
-        if (loading != null) loading.matchTheme();
-        if (pull != null) pull.setProgressBackgroundColorSchemeColor(getColor(R.color.shape));
+        if (loading != null) loading.matchTheme(background);
+        if (pull != null) pull.setProgressBackgroundColorSchemeColor(getColor(dim ? R.color.shape_dim : R.color.shape));
         // No white flash before a page draws.
         if (feed != null) feed.setBackgroundColor(background);
         if (panel != null) panel.setBackgroundColor(background);

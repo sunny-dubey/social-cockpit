@@ -6,15 +6,16 @@ How Social Cockpit behaves in detail. To install it, see the [README](../README.
 
 | Control | What you see when it is on |
 |---|---|
-| **Ad-free** | No promoted posts. This is the only control that starts on. |
+| **Ad-free** | No promoted posts. This starts on. |
 | **Articles** | Only X articles and posts quoting one, from anyone. The other filters wait until you turn it off. |
 | **Text**, **Media**, **Links**, **Quotes** | The kinds of post that are lit up. Choose any mix. |
 | **Followers** | Posts from accounts with this many followers |
 | **Following** | Posts from accounts that follow this many others |
 | **Follower ratio** | Posts from accounts with this ratio: followers ÷ following. An account with 2,000 followers that follows 100 has 20. |
 | **Likes** | Posts with this many likes |
+| **Dim dark mode** | X's old Dim colors, a dark blue in place of black. This starts on, and only shows while X is in its dark mode. |
 
-For the last four, drag the slider or type a number such as `5k`, or `0.5` for the ratio. Set a minimum, a maximum or both.
+For **Followers**, **Following**, **Follower ratio** and **Likes**, drag the slider or type a number such as `5k`, or `0.5` for the ratio. Set a minimum, a maximum or both.
 
 Filters work on your **For You** and **Following** tabs, and include people you follow. Your own posts always show, except with **Articles** on. Lists, search and profiles are left alone.
 

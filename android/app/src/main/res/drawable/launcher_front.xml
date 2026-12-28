@@ -1,6 +1,21 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="54" android:translateY="56" android:scaleX="2.3" android:scaleY="2.3">
-        <path android:fillColor="#FFFFFF" android:pathData="M-12,-3Q-5,-9 0,0Q5,-9 12,-3Q5,-4 0,4Q-5,-4 -12,-3Z" />
+    <!-- assets/icon.svg, in its own 512 units, sized to stay inside every launcher's mask. -->
+    <group android:translateX="16.88" android:translateY="16.88" android:scaleX="0.145" android:scaleY="0.145">
+        <path android:pathData="M100,256a156,156 0 1 1 312,0a156,156 0 1 1 -312,0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="100" android:endX="0" android:endY="412" android:startColor="#075A9E" android:endColor="#1D9BF0" />
+        </aapt:attr>
+        </path>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="8">
+            <path android:fillColor="#8CCBF7" android:pathData="M107.6 304H404.4A156 156 0 0 1 107.6 304Z" />
+        </group>
+        <group android:translateX="256" android:translateY="262" android:rotation="-12" android:scaleX="0.68" android:scaleY="0.68">
+            <path android:fillColor="#FFFFFF" android:pathData="M0 -22C-40 -92 -116 -138 -200 -62C-112 -68 -54 22 0 92Z" />
+            <path android:fillColor="#CBE6FB" android:pathData="M0 -22C40 -92 116 -138 200 -62C112 -68 54 22 0 92Z" />
+        </group>
+        <path android:strokeColor="#1D4F78" android:strokeWidth="26" android:strokeLineCap="round" android:pathData="M123.1 388.9A188 188 0 1 1 388.9 388.9" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="26" android:strokeLineCap="round" android:pathData="M123.1 388.9A188 188 0 0 1 388.9 123.1" />
+        <path android:fillColor="#FFFFFF" android:pathData="M348.9,123.1a40,40 0 1 1 80,0a40,40 0 1 1 -80,0Z" />
     </group>
 </vector>

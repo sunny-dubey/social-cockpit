@@ -84,7 +84,9 @@ section { --size: 22px; }
 .types [aria-pressed='true'] svg { stroke: var(--accent); }
 .types [aria-disabled='true'] { cursor: default; }
 .types button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-footer { display: flex; justify-content: center; opacity: 0.7; padding: 12px 20px 16px; color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
+footer { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 20px 16px; color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
+footer img { width: 24px; height: 24px; }
+footer span { opacity: 0.7; }
 
 @media (prefers-reduced-motion: reduce) { .counts, .slider { animation: none; } .switch input, .switch input::before, .types button { transition: none; } }
 

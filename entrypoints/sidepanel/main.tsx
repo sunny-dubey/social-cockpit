@@ -2,6 +2,7 @@ import './style.css';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
+import logo from '../../assets/icon.svg?inline';
 import { nudge, STEPS, toCount, toPosition, type End, type Scale } from '../../lib/scale';
 import {
   COUNT_REQUEST, describeRange, FILTER_NAMES, loadRange, onRange, parseCount, saveRange, TYPE_NAMES, type Filter, type LiveCount, type Range,
@@ -252,6 +253,7 @@ function App() {
         {live?.feed && live.warning && <p role="status">{live.warning}</p>}
       </main>
       <footer>
+        <img src={logo} alt="" />
         <span>{browser.runtime.getManifest().version}</span>
       </footer>
     </>

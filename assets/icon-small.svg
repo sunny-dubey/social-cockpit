@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- icon.svg for 16 and 32 pixels: thicker, and without the horizon. -->
+  <defs>
+    <linearGradient id="cabin" x2="0" y2="1"><stop stop-color="#0d2f4c"/><stop offset="1" stop-color="#061726"/></linearGradient>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#075a9e"/><stop offset="1" stop-color="#1d9bf0"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#cabin)"/>
+  <circle cx="256" cy="256" r="152" fill="url(#sky)"/>
+  <g transform="translate(256 266) rotate(-12) scale(0.64)"><path d="M0 -22C-40 -92 -116 -138 -200 -62C-112 -68 -54 22 0 92Z" fill="#fff"/><path d="M0 -22C40 -92 116 -138 200 -62C112 -68 54 22 0 92Z" fill="#fff"/></g>
+  <g fill="none" stroke-width="46" stroke-linecap="round">
+    <path d="M117.4 394.6A196 196 0 1 1 394.6 394.6" stroke="#1d4f78"/>
+    <path d="M117.4 394.6A196 196 0 0 1 394.6 117.4" stroke="#fff"/>
+  </g>
+  <circle cx="394.6" cy="117.4" r="60" fill="#fff"/>
+</svg>

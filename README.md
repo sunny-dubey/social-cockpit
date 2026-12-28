@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon-animated.svg" width="128" height="128" alt="Social Cockpit logo: a dial turns up and the extra birds leave the sky">
+</p>
+
 # Social Cockpit
 
 [![Tests](https://github.com/sunny-dubey/social-cockpit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/sunny-dubey/social-cockpit/actions/workflows/test.yml)
@@ -24,7 +28,7 @@ Download the file for your device from the **[latest release](https://github.com
 **Android 8 or later (early version)**
 1. Open the `-android.apk` file on your phone and allow the install.
 2. Log in with your X username and password. Google sign-in doesn't work here.
-3. Tap the round bird button to open the filters.
+3. Tap the round logo button to open the filters.
 
 [Updating, and what every control does](docs/guide.md)
 

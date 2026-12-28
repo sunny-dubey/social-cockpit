@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <!-- assets/icon-small.svg, for the round button over the feed. -->
+    <group android:translateX="2.50" android:translateY="2.50" android:scaleX="0.084" android:scaleY="0.084">
+        <path android:fillColor="#1D9BF0" android:pathData="M104,256a152,152 0 1 1 304,0a152,152 0 1 1 -304,0Z" />
+        <group android:translateX="256" android:translateY="266" android:rotation="-12" android:scaleX="0.64" android:scaleY="0.64">
+            <path android:fillColor="#FFFFFF" android:pathData="M0 -22C-40 -92 -116 -138 -200 -62C-112 -68 -54 22 0 92ZM0 -22C40 -92 116 -138 200 -62C112 -68 54 22 0 92Z" />
+        </group>
+        <path android:strokeColor="#1D4F78" android:strokeWidth="46" android:strokeLineCap="round" android:pathData="M117.4 394.6A196 196 0 1 1 394.6 394.6" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="46" android:strokeLineCap="round" android:pathData="M117.4 394.6A196 196 0 0 1 394.6 117.4" />
+        <path android:fillColor="#FFFFFF" android:pathData="M334.6,117.4a60,60 0 1 1 120,0a60,60 0 1 1 -120,0Z" />
+    </group>
+</vector>

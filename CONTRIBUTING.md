@@ -38,7 +38,35 @@ If the SDK isn't found, set `ANDROID_HOME` to its folder.
 
 The Android app loads X in a WebView and runs the same scripts through `android/web/`. A change in `lib/` or `entrypoints/` can therefore affect both.
 
-The [README](README.md#develop) has the full file map and commands.
+| Path | What it does |
+|---|---|
+| `lib/x-adapter.ts` | Finds posts, tabs and numbers in X's page and data. Look here first when X changes. |
+| `lib/settings.ts` | The filters, and how they are saved |
+| `lib/pacer.ts` | Decides when to rest |
+| `lib/scale.ts` | Turns slider positions into counts |
+| `entrypoints/reader.content.ts` | Copies timeline responses inside the page |
+| `entrypoints/filter.content/` | Hides posts, keeps X loading, and draws the sky |
+| `entrypoints/sidepanel/` | The control panel |
+| `android/web/` | Runs the reader, filter and panel inside the Android app |
+| `android/app/` | The Android app itself |
+
+## Run it
+
+### Chrome
+
+`npm run dev` opens Chrome with the extension and reloads it when you save.
+
+To use your own build in your normal Chrome, run `npm run build`, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `.output/chrome-mv3` folder. It is hidden, so on a Mac press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>.</kbd> to see it.
+
+### Android
+
+To work on it, use a virtual phone named `social-cockpit` ([how to create it](#create-the-virtual-phone)) or a real one connected with USB debugging on:
+
+- `npm run android:run` starts the virtual phone if no phone is connected, then builds, installs and opens the app.
+- `npm run android:dev` does the same again each time you save a change.
+- In VS Code, both are under **Terminal > Run Task**. The recommended scrcpy extension shows the phone in the sidebar (it needs `adb` and scrcpy 3 or 4, not 5; set their folders in `scrcpy.adbPath` and `scrcpy.path`). To give the phone its own window, start it with `npm run android:phone -- --window`.
+- `npm run android:apk` builds a slower version for debugging.
+- `npm run android:release` builds the fast version, in `android/app/build/outputs/apk/release/`. Without the project's signing key it uses your computer's debug key, so it can't update a downloaded copy, or be updated by one.
 
 ## When X changes its site
 
@@ -57,5 +85,13 @@ This is the most likely thing to break. Start in `lib/x-adapter.ts`, then update
 2. Add or update a test for any change in behaviour.
 3. Run `npm run check`. If you changed what happens on the page or in the panel, also run `npx playwright install chromium` once, then `npm run test:e2e`.
 4. Open the pull request, saying what changed and how you tested it. GitHub runs the tests and builds the Android app.
+
+## Release (maintainers)
+
+Set the version in `package.json`, then push a tag that matches it, such as `v0.20.2`. GitHub Actions runs the tests, builds the Chrome zip and the signed Android app, and attaches both to a release.
+
+The Android signing key is kept outside the project, in `~/.android/social-cockpit/`, and in the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`. Back that folder up: without the key, nobody can update an app they already installed.
+
+## License
 
 By contributing, you agree that your work is released under the [MIT License](LICENSE).

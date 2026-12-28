@@ -1,14 +1,15 @@
 # Social Cockpit
 
-**Your X (Twitter) feed, your rules.** Filter posts by followers, likes and type, and hide ads. No API key, no server, no tracking.
-
 [![Tests](https://github.com/sunny-dubey/social-cockpit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/sunny-dubey/social-cockpit/actions/workflows/test.yml)
 [![Latest release](https://img.shields.io/github/v/release/sunny-dubey/social-cockpit)](https://github.com/sunny-dubey/social-cockpit/releases/latest)
-[![MIT license](https://img.shields.io/github/license/sunny-dubey/social-cockpit)](LICENSE)
+[![License: MIT](https://img.shields.io/github/license/sunny-dubey/social-cockpit)](LICENSE)
 
-![Low-follower and low-like posts leave the feed as two sliders move](assets/demo.gif)
+**Your X (Twitter) feed, your rules.** Filter posts by followers, likes and type, and hide ads. No API key, no server, no tracking.
 
-<sub>The real extension on a sample feed with made-up posts.</sub>
+<p align="center">
+  <img src="assets/demo.gif" width="560" alt="Low-follower and low-like posts leave the feed as two sliders move"><br>
+  <sub>The real extension on a sample feed with made-up posts.</sub>
+</p>
 
 ## Install
 

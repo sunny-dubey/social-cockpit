@@ -177,8 +177,8 @@ export const readMe = (doc: Document) =>
   // On a phone the profile link is in a closed menu, but the menu's button carries your handle.
   doc
     .querySelector('[data-testid="DashButton_ProfileIcon_Link"] [data-testid^="UserAvatar-Container-"]')
-    ?.getAttribute('data-testid')!
-    .slice('UserAvatar-Container-'.length)
+    ?.getAttribute('data-testid')
+    ?.slice('UserAvatar-Container-'.length)
     .toLowerCase() ||
   undefined;
 

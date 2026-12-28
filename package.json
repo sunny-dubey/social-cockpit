@@ -21,8 +21,9 @@
     "build": "wxt build",
     "zip": "wxt zip",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint --error-on-warnings",
     "test": "vitest run",
-    "check": "npm run typecheck && npm test",
+    "check": "npm run typecheck && npm run lint && npm test",
     "test:e2e": "wxt build && npm run android:web && playwright test",
     "android:web": "node android/web/build.mjs",
     "android:apk": "npm run android:web && gradle -p android assembleDebug",
@@ -35,6 +36,7 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
     "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",

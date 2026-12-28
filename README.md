@@ -28,7 +28,18 @@ The birds in the panel are your latest posts: white ones are showing, faded ones
 
 ## Install in Chrome
 
-You need desktop Chrome 123 or later, and [Node](https://nodejs.org) 22.12 or later to build it. Other Chromium browsers may work but are untested.
+You need desktop Chrome 123 or later. Other Chromium browsers may work but are untested.
+
+1. Download the file ending in `-chrome.zip` from the [latest release](https://github.com/sunny-dubey/social-cockpit/releases/latest) and unzip it. Keep the folder, as Chrome runs the extension from it.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the unzipped folder.
+4. Refresh any open X tabs, then click the Social Cockpit icon to open the panel.
+
+To update, download the new zip, replace the contents of that folder, then press the reload arrow on the extension's card.
+
+### Build it yourself
+
+You need [Node](https://nodejs.org) 22.12 or later.
 
 ```bash
 git clone https://github.com/sunny-dubey/social-cockpit.git
@@ -37,11 +48,7 @@ npm install
 npm run build
 ```
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and choose the `.output/chrome-mv3` folder. It is hidden, so on a Mac press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>.</kbd> to see it.
-3. Refresh any open X tabs, then click the Social Cockpit icon to open the panel.
-
-To update, run `git pull`, `npm install` and `npm run build`, then press the reload arrow on the extension's card.
+Then follow the steps above from step 2, choosing the `.output/chrome-mv3` folder. It is hidden, so on a Mac press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>.</kbd> to see it. To update, run `git pull`, `npm install` and `npm run build`, then press the reload arrow.
 
 ## Install on Android
 

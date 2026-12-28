@@ -23,7 +23,7 @@ const REPLY_TO = 'data-social-cockpit-reply-to';
 const MAX_REMOVED_PER_MINUTE = 300;
 const RETURN_KEY = 'social-cockpit:return-to-for-you';
 // Gathers quick changes, so the feed changes once and not post by post.
-const APPLY_DELAY_MS = 350;
+const APPLY_DELAY_MS = 150;
 // This many hidden posts in a row count as searching, until no new post has come for a while.
 const SEARCH_AFTER = 10;
 const SEARCH_QUIET_MS = 2_500;

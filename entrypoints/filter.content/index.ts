@@ -9,7 +9,7 @@ import {
 import {
   COUNT_REQUEST, DEFAULT_RANGE, describePaused, FILTERS, loadRange, onRange, sameRange, shouldShow, suggestChange, withoutMissing, type LiveCount, type MetPost, type PostFacts, type Range,
 } from '../../lib/settings';
-import { createNotice, type Notice, type Room } from './notice';
+import { createNotice, PHONE_WIDTH, type Notice, type Room } from './notice';
 
 type How = 'gone' | 'space'; // 'space' hides a post but keeps its height
 
@@ -50,12 +50,14 @@ const NEAR_END_SCREENS = 1.75; // X's own number
 // The sky needs this much empty feed. With less, X's own loading sign is enough.
 const MIN_ROOM = 150;
 // On a phone, X's own bar covers the bottom of the screen.
-const PHONE_WIDTH = 500;
 const PHONE_BAR = 60;
 // X first puts a new row far down the page, and moves it up a moment later. The sky waits for that.
 const ROOM_STAYS_MS = 400;
 // X moves its rows over several frames after posts change.
 const HOLD_MS = 600;
+// X also moves rows without changing anything we listen for. While the sky shows, or you scroll, look this often, so the
+// sky neither covers posts that arrive nor comes late to an empty screen.
+const LOOK_AGAIN_MS = 100;
 // Working out the tip goes through every post met, which adds up on a long scroll.
 const TIP_EVERY_MS = 1_000;
 const RETURN_WINDOW_MS = 8_000;
@@ -147,11 +149,13 @@ export default defineContentScript({
       const { left, width, top: start } = list.getBoundingClientRect();
       // A row being stretched still ends where its post does.
       const end = (row: Element) => ((row.hasAttribute(STRETCH) && row.firstElementChild) || row).getBoundingClientRect().bottom;
-      const top = placeholder ? start : [...list.children].reduce((low, row) => (row.hasAttribute(HIDDEN) ? low : Math.max(low, end(row))), start);
-      const tabs = document.querySelector('[role="tablist"]')?.getBoundingClientRect().bottom ?? 0;
+      const last = placeholder ? start : [...list.children].reduce((low, row) => (row.hasAttribute(HIDDEN) ? low : Math.max(low, end(row))), start);
+      const tabs = Math.max(document.querySelector('[role="tablist"]')?.getBoundingClientRect().bottom ?? 0, 0);
+      // Scrolled past the last post, the whole screen is empty, so the room starts right under the tabs.
+      const top = Math.max(last, tabs);
       const now = performance.now();
       const height = innerHeight - (innerWidth < PHONE_WIDTH ? PHONE_BAR : 0) - top;
-      const fits = top >= tabs && height >= MIN_ROOM;
+      const fits = height >= MIN_ROOM;
       if (!fits && (!lastRoom || now - lastRoom.at >= ROOM_STAYS_MS)) return null;
       // Menus and windows open over the feed. Checked last, because looking for one searches the whole page.
       if (document.querySelector('[role="dialog"], [role="menu"]')) return null;
@@ -257,7 +261,9 @@ export default defineContentScript({
       const room = metFeed && (ready || placeholder) ? findRoom(placeholder) : null;
       notice.show(currentNotice(placeholder, room), room);
       clearTimeout(noticeTimer);
-      if (searchSince || searchShown) noticeTimer = ctx.setTimeout(updateNotice, 250);
+      noticeTimer = undefined;
+      if (room) noticeTimer = ctx.setTimeout(updateNotice, LOOK_AGAIN_MS);
+      else if (searchSince || searchShown) noticeTimer = ctx.setTimeout(updateNotice, 250);
     };
 
     const scan = () => {
@@ -401,6 +407,14 @@ export default defineContentScript({
     });
 
     for (const type of ['scroll', 'resize'] as const) ctx.addEventListener(window, type, notice.place, { passive: true });
+    let scrollTimer: number | undefined;
+    ctx.addEventListener(window, 'scroll', () => {
+      if (scrollTimer !== undefined) return;
+      scrollTimer = ctx.setTimeout(() => {
+        scrollTimer = undefined;
+        updateNotice();
+      }, LOOK_AGAIN_MS);
+    }, { passive: true });
 
     /** Returns false when now is not a good time: another page, an open window or an unsent post. */
     const refresh = () => {

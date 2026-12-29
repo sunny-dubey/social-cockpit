@@ -15,6 +15,8 @@ const BIRD = 'M-12-3Q-5-9 0 0 5-9 12-3 5-4 0 4-5-4-12-3Z';
 const BIRDS = 20;
 const SKY_HEIGHT = 200;
 const BUBBLE_HEIGHT = 40;
+/** Up to this width, X's feed fills the screen. */
+export const PHONE_WIDTH = 500;
 /** On the page while the sky shows, so X's own loading sign does not cover its words. */
 const SKY_SHOWN = 'data-social-cockpit-sky';
 const part = (n: number) => n - Math.floor(n);
@@ -122,10 +124,10 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
       box.style.height = `${Math.min(room.height, SKY_HEIGHT)}px`;
       return;
     }
-    // Just under the feed's tabs.
+    // Just under the feed's tabs. On a phone the tabs leave room for a button beside them, so their middle is not the screen's.
     const bar = document.querySelector('[role="tablist"]')?.getBoundingClientRect();
     box.style.width = box.style.height = '';
-    box.style.left = bar?.width ? `${bar.left + bar.width / 2}px` : '50%';
+    box.style.left = bar?.width && innerWidth >= PHONE_WIDTH ? `${bar.left + bar.width / 2}px` : '50%';
     const top = Math.max(bar?.bottom ?? 0, 0) + 12;
     // X's button for new posts floats in the same place.
     const more = findNewPosts(document)?.getBoundingClientRect();

@@ -195,6 +195,34 @@ test('android: the sky fills an empty feed, above X\'s bottom bar, and opens new
   await x.screenshot({ path: 'test-results/android-sky-few.png' });
 });
 
+test('android: a message stays on the screen and clear of X\'s button at the top of the list', async ({ page: x }) => {
+  const posts: FakePost[] = Array.from({ length: 60 }, (_, i) => ({ id: String(1000 + i), handle: `user${i}`, text: 'hi', followers: 5, following: 10, likes: 1 }));
+  // As X makes it on a phone: tabs with a button beside them, new posts held back in the first row, and accounts to follow.
+  const rows = `<li data-key="leading-row" style="height:60px"><button type="button" id="more" style="display:block;margin:12px auto;height:36px;width:200px"><img alt="">35 Beiträge anzeigen</button></li>
+<li id="who" data-key="leading-row" style="height:700px"><a href="/someone">Someone</a><button type="button" id="other"><img alt=""></button></li>`;
+  await x.route('https://x.com/**', (route) =>
+    route.request().url().includes('/graphql/')
+      ? route.fulfill({ json: newTimeline(posts) })
+      : route.fulfill({ contentType: 'text/html', body: listHtml.replace('role="tablist"', 'role="tablist" style="width:345px"')
+        .replace(/<ul id="list".*<\/ul>/, (list) => `<main>${list.replace('></ul>', `>${rows}</ul>`)}</main>`) }));
+  await x.addInitScript(`window.__socialCockpitSettings={"minFollowers":300};\n${feedScript}`);
+  await x.goto('https://x.com/home');
+  const message = x.locator('social-cockpit-notice .box:not(.sky)');
+  await expect(message).toContainText('None of 60 posts fit.');
+  const [box, more] = [(await message.boundingBox())!, (await x.locator('#more').boundingBox())!];
+  expect(box.y).toBeGreaterThanOrEqual(more.y + more.height);
+  expect(box.x).toBeGreaterThanOrEqual(12);
+  expect(box.x + box.width).toBeLessThanOrEqual(393 - 12);
+  // Once the feed has room, the held-back posts open, and nothing else is pressed.
+  await x.evaluate(() => {
+    for (const id of ['more', 'other']) document.getElementById(id)!.onclick = (e) => { ((window as any).pressed ??= []).push(id); if (id === 'more') (e.currentTarget as Element).closest('li')!.remove(); };
+    document.getElementById('who')!.style.height = '200px';
+  });
+  await expect.poll(() => x.evaluate(() => (window as any).pressed)).toEqual(['more']);
+  await x.waitForTimeout(3_500); // past the wait before it opens more
+  expect(await x.evaluate(() => (window as any).pressed)).toEqual(['more']);
+});
+
 test('android: says when there is something to see, so the loading screen can go', async ({ page: x }) => {
   let answer = () => {};
   const held = new Promise<void>((done) => (answer = done));

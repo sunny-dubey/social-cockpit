@@ -201,9 +201,15 @@ export const findPlaceholder = (doc: Document) => {
 };
 
 /** X's "Show 35 posts" button, which holds back new posts until you press it. Found without its words, so any language works:
- * by its shortcut or, on a phone, where it has none, by the profile pictures on it. */
+ * by its shortcut or, on a phone, where it has none, by the profile pictures on it. There it floats over the feed while you
+ * read, and is the first row of the list at the top. That row must hold nothing else, because we press the button. */
+const NEW_POSTS = [
+  'main button[aria-keyshortcuts="."]',
+  'main section [role="status"] button:has(img)',
+  'main li[data-key="leading-row"]:not(:has(a, article)) button:has(img)',
+].join();
 export const findNewPosts = (doc: Document) =>
-  [...doc.querySelectorAll<HTMLElement>('main button[aria-keyshortcuts="."], main section [role="status"] button:has(img)')].find((b) => !b.closest('article, [role="dialog"]')) ?? null;
+  [...doc.querySelectorAll<HTMLElement>(NEW_POSTS)].find((b) => !b.closest('article, [role="dialog"]')) ?? null;
 
 /** Your own handle, so your own posts are never hidden. */
 export const readMe = (doc: Document) =>

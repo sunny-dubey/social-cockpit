@@ -765,6 +765,35 @@ test('keeps X loading when the posts that fit do not fill the screen, without a 
   })).toBe(0);
 });
 
+test('the sky stays when you scroll past the last post that fits', async () => {
+  await openEndless(99);
+  const sky = x.locator('social-cockpit-notice .sky');
+  await expect(sky).toBeVisible();
+  await x.evaluate(() => { document.body.style.minHeight = '6000px'; scrollTo(0, 4000); });
+  await x.waitForTimeout(1_000); // longer than a gap is remembered
+  await expect(sky).toBeVisible();
+  expect((await sky.boundingBox())!.y).toBe(0);
+});
+
+test('the sky comes and goes quickly when only the place of the posts changes', async () => {
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { maxFollowers: 300 } }));
+  await openEndless(2); // here all but one in twenty fit
+  await expect(x.locator('#p10010')).toBeVisible();
+  await x.waitForTimeout(1_000);
+  await expect(x.locator('social-cockpit-notice .box')).toBeHidden();
+  /** How long until the sky shows, or goes, after a change that the filter is not told about. */
+  const wait = (shows: boolean) => x.evaluate(async (want) => {
+    const box = document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('.box') as HTMLElement;
+    const start = performance.now();
+    if (want) { document.body.style.minHeight = '20000px'; scrollTo(0, 12_000); }
+    else document.getElementById('list')!.style.top = '12000px';
+    while ((!box.hidden && box.classList.contains('sky')) !== want && performance.now() - start < 3_000) await new Promise(requestAnimationFrame);
+    return performance.now() - start;
+  }, shows);
+  expect(await wait(true)).toBeLessThan(300);
+  expect(await wait(false)).toBeLessThan(300);
+});
+
 test('says how it is going when X runs dry, and keeps asking', async () => {
   test.setTimeout(60_000);
   await openEndless(2);

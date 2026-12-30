@@ -5,6 +5,8 @@
 import { addContent, type Content, type Counts } from './settings';
 
 export const READER_EVENT = 'social-cockpit:timeline';
+/** Tells the reader, with true or false, whether it may read. It reads nothing before it hears true. */
+export const MAY_READ_EVENT = 'social-cockpit:may-read';
 
 /** Timeline-style responses only. Messages and notifications are never read. */
 export function isTimelineUrl(url: string): boolean {

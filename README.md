@@ -36,7 +36,7 @@ Download the file for your device from the **[latest release](https://github.com
 1. Unzip the `-chrome.zip` file and keep the folder.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the folder.
-4. Refresh X, then click the Social Cockpit icon.
+4. Refresh X, click the Social Cockpit icon, then press **Turn on filtering**.
 
 **Android 8 or later (early version)**
 1. Open the `-android.apk` file on your phone and allow the install.

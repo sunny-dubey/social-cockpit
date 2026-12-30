@@ -68,7 +68,7 @@ test.beforeEach(async () => {
   panel = await context.newPage();
   await panel.goto(`chrome-extension://${new URL(worker.url()).host}/sidepanel.html`);
   // Most tests use this range. A new install starts without one.
-  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: 300, maxFollowers: 200_000 } }));
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ agreed: true, settings: { minFollowers: 300, maxFollowers: 200_000 } }));
   x = await context.newPage();
   await x.goto('https://x.com/home');
   await expect(x.locator('#p101')).toBeVisible();
@@ -84,8 +84,46 @@ const fill = async (label: string, value: string) => {
   await panel.getByLabel(label).blur();
 };
 
-test('a new install shows everything except ads, until you turn on a filter', async () => {
+test('reads and hides nothing until you agree in the panel, then starts by itself', async () => {
+  const badge = () => panel.evaluate(() => (globalThis as any).chrome.action.getBadgeText({}));
   await panel.evaluate(() => (globalThis as any).chrome.storage.local.clear());
+  for (const layout of ['', '?layout=new']) {
+    // Notes every timeline the reader hands over.
+    await x.addInitScript(() => { (window as any).read = 0; document.addEventListener('social-cockpit:timeline', () => (window as any).read++); });
+    await x.goto(`https://x.com/home${layout}`);
+    await visible([101, 102, 103, 105, 106], []);
+    await x.waitForTimeout(1_200);
+    expect(await x.evaluate(() => (window as any).read)).toBe(0);
+    await expect(x.locator('social-cockpit-notice')).toHaveCount(0);
+    await expect(x.locator('[data-social-cockpit-hidden]')).toHaveCount(0);
+  }
+  await panel.setViewportSize({ width: 360, height: 700 });
+  await panel.reload();
+  await expect(panel.getByRole('heading', { name: 'Before you start' })).toBeVisible();
+  await expect(panel.getByRole('switch')).toHaveCount(0);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await panel.emulateMedia({ colorScheme });
+    await panel.screenshot({ path: `test-results/welcome-${colorScheme}.png` });
+  }
+  // An unsent post is never lost: the page waits for it.
+  await x.goto('https://x.com/home');
+  await x.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<textarea id="draft">my draft</textarea>'));
+  await panel.getByRole('button', { name: 'Turn on filtering' }).click();
+  await expect(panel.getByRole('switch', { name: 'Hide ads' })).toBeChecked();
+  await x.waitForTimeout(1_500);
+  await expect(x.locator('#draft')).toHaveValue('my draft');
+  await x.locator('#draft').fill('');
+  await visible([101, 102, 103], [106]);
+  await expect.poll(badge).toBe('');
+  // It asks only once.
+  await panel.reload();
+  await expect(panel.getByRole('switch', { name: 'Hide ads' })).toBeVisible();
+  await x.reload();
+  await visible([101], [106]);
+});
+
+test('a new install shows everything except ads, until you turn on a filter', async () => {
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.remove('settings'));
   await panel.reload();
   await x.reload();
   await visible([101, 102, 103, 104, 105, 107], [106]);
@@ -507,7 +545,7 @@ test('dragging a slider sets the range and updates the feed', async () => {
   await x.evaluate(() => ((window as any).before = true));
   await panel.bringToFront();
   await panel.setViewportSize({ width: 360, height: 640 });
-  await expect(panel.locator('.live')).toHaveText('Open Twitter');
+  await expect(panel.locator('.live')).toHaveText('Open or refresh X');
   await panel.getByLabel('Followers, upper end').scrollIntoViewIfNeeded();
   const upper = (await panel.getByLabel('Followers, upper end').boundingBox())!;
   const y = upper.y + upper.height / 2;
@@ -548,7 +586,7 @@ test('names the open feed', async () => {
   await x.locator('#list1').click();
   await expect(panel.locator('.live')).toHaveText('Not filtered');
   await panel.bringToFront();
-  await expect(panel.locator('.live')).toHaveText('Open Twitter');
+  await expect(panel.locator('.live')).toHaveText('Open or refresh X');
 });
 
 test('filters can be used on their own, and keep their numbers when off', async () => {

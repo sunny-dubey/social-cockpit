@@ -245,6 +245,18 @@ function toRange(stored: unknown): Range {
 export const loadRange = async () => toRange((await browser.storage.local.get('settings')).settings);
 export const saveRange = (range: Range) => browser.storage.local.set({ settings: range });
 
+/** Whether you agreed to let the extension read your feed. Until then it reads nothing. The Android app does not ask. */
+export const hasAgreed = async () => !!import.meta.env.PHONE || (await browser.storage.local.get('agreed')).agreed === true;
+export const agree = () => browser.storage.local.set({ agreed: true });
+export function onAgreed(cb: () => void) {
+  const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+    if (area !== 'local' || changes.agreed?.newValue !== true) return;
+    browser.storage.onChanged.removeListener(listener);
+    cb();
+  };
+  browser.storage.onChanged.addListener(listener);
+}
+
 /** Calls back when the settings change, in any part of the extension. */
 export function onRange(cb: (range: Range) => void) {
   const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {

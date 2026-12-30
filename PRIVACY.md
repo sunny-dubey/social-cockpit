@@ -6,6 +6,10 @@ This policy covers the Social Cockpit Chrome extension and Android app.
 
 **In short:** Social Cockpit works on your device. We don't collect, send, sell or share your data. There is no Social Cockpit server, account, analytics or advertising.
 
+## Your agreement
+
+The Chrome extension explains what it reads when you first open its panel. It reads nothing on X until you press **Turn on filtering**. To stop, turn off or remove the extension.
+
 ## What it reads
 
 To decide which posts to show, Social Cockpit reads the timelines, profile posts and conversations that X loads while you use it. This includes:
@@ -21,6 +25,7 @@ It does not read your direct messages or notifications as data. It never reads y
 ## What it saves
 
 - **Your filter settings**, on your device.
+- **That you agreed**, in the Chrome extension, so it asks only once.
 - **A temporary marker** in the X tab, so that a refresh can return you to the same feed tab. It contains no personal data.
 
 In the Android app, X's own site also saves its cookies and site data inside the app, as it would in a browser. This keeps you logged in. The app excludes its data from Android backups and transfers to a new phone.

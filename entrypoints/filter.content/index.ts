@@ -4,10 +4,10 @@ import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createFacts } from '../../lib/facts';
 import { createPacer } from '../../lib/pacer';
 import {
-  currentFeed, findNewPosts, findPlaceholder, findPosts, hasDraft, matters, openForYou, READER_EVENT, readMe, readTimeline, stillShows, type ShownPost,
+  currentFeed, findNewPosts, findPlaceholder, findPosts, hasDraft, matters, MAY_READ_EVENT, openForYou, READER_EVENT, readMe, readTimeline, stillShows, type ShownPost,
 } from '../../lib/x-adapter';
 import {
-  COUNT_REQUEST, DEFAULT_RANGE, describePaused, FILTERS, loadRange, onRange, sameRange, shouldShow, suggestChange, withoutMissing, type LiveCount, type MetPost, type PostFacts, type Range,
+  COUNT_REQUEST, DEFAULT_RANGE, describePaused, FILTERS, hasAgreed, loadRange, onAgreed, onRange, sameRange, shouldShow, suggestChange, withoutMissing, type LiveCount, type MetPost, type PostFacts, type Range,
 } from '../../lib/settings';
 import { createNotice, PHONE_WIDTH, type Notice, type Room } from './notice';
 
@@ -73,10 +73,31 @@ const WARN_STOPPED = "Can't read some posts from X right now, so those show with
 const WARN_NO_POSTS = "Can't find posts on this page, so nothing is being filtered. X may have changed its layout.";
 const WARN_PAUSED = 'Stopped looking for more posts, so X is not overloaded. Use the button on your feed to go on.';
 
+/** Returns false when now is not a good time: another page, an open window or an unsent post. */
+const refreshFeed = () => {
+  const feed = currentFeed(location.pathname, document);
+  if (!feed || location.pathname !== '/home' || hasDraft(document)) return false;
+  if (feed === 'for-you') sessionStorage.setItem(RETURN_KEY, '1');
+  location.reload();
+  return true;
+};
+
 export default defineContentScript({
   matches: ['https://x.com/*', 'https://twitter.com/*'],
   runAt: 'document_start',
   async main(ctx) {
+    const agreed = await hasAgreed();
+    if (!agreed) {
+      // Leave X as it is. Once you agree, open the page again, because what it already loaded was not read.
+      document.dispatchEvent(new CustomEvent(MAY_READ_EVENT, { detail: false }));
+      onAgreed(() => {
+        const retry = ctx.setInterval(() => {
+          if (refreshFeed()) clearInterval(retry);
+        }, REFRESH_RETRY_MS);
+        if (refreshFeed()) clearInterval(retry);
+      });
+      return;
+    }
     let range = DEFAULT_RANGE;
     let ready = false;
     let readOk = false;
@@ -417,6 +438,7 @@ export default defineContentScript({
     };
     // Listen before anything async, so the first timeline is not missed.
     document.addEventListener(READER_EVENT, onTimeline);
+    document.dispatchEvent(new CustomEvent(MAY_READ_EVENT, { detail: true }));
 
     const onMessage = (message: unknown, _sender: unknown, respond: (count: LiveCount) => void) => {
       if (message !== COUNT_REQUEST) return;
@@ -457,14 +479,6 @@ export default defineContentScript({
       }, LOOK_AGAIN_MS);
     }, { passive: true });
 
-    /** Returns false when now is not a good time: another page, an open window or an unsent post. */
-    const refresh = () => {
-      const feed = currentFeed(location.pathname, document);
-      if (!feed || location.pathname !== '/home' || hasDraft(document)) return false;
-      if (feed === 'for-you') sessionStorage.setItem(RETURN_KEY, '1');
-      location.reload();
-      return true;
-    };
     // After our own reload, X may reopen on Following. Go back, unless you click something first.
     if (sessionStorage.getItem(RETURN_KEY)) {
       sessionStorage.removeItem(RETURN_KEY);
@@ -517,10 +531,10 @@ export default defineContentScript({
         stopWatching();
       } catch { /* the extension is already gone */ }
       // Updating the extension cuts it off from open pages. Refresh, so filtering does not silently stop.
-      if (refresh()) return;
+      if (refreshFeed()) return;
       // Timers from `ctx` no longer run here, so this one is the page's own.
       const retry = setInterval(() => {
-        if (refresh()) clearInterval(retry);
+        if (refreshFeed()) clearInterval(retry);
       }, REFRESH_RETRY_MS);
     });
 

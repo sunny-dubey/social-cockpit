@@ -5,7 +5,7 @@ import { browser } from 'wxt/browser';
 import logo from '../../assets/icon.svg?inline';
 import { nudge, STEPS, toCount, toPosition, type End, type Scale } from '../../lib/scale';
 import {
-  COUNT_REQUEST, describeRange, FILTER_NAMES, loadRange, onRange, parseCount, saveRange, TYPE_NAMES, type Filter, type LiveCount, type Range,
+  agree, COUNT_REQUEST, describeRange, FILTER_NAMES, hasAgreed, loadRange, onAgreed, onRange, parseCount, saveRange, TYPE_NAMES, type Filter, type LiveCount, type Range,
 } from '../../lib/settings';
 
 // Set when building the Android app, which shows this panel as a sheet over the feed.
@@ -80,7 +80,7 @@ const BIRD = 'M-12-3Q-5-9 0 0 5-9 12-3 5-4 0 4-5-4-12-3Z';
 const part = (n: number) => n - Math.floor(n);
 
 /** Your feed as a flock: one bird for each recent post, faded when the post is hidden. */
-function Sky({ live }: { live: LiveCount | null }) {
+function Sky({ live, words }: { live: LiveCount | null; words?: string }) {
   const posts = live?.feed ? live.posts.slice(-BIRDS) : [];
   const first = (live?.total ?? 0) - posts.length;
   const feed = live?.feed === 'for-you' ? 'For You' : 'Following';
@@ -100,7 +100,7 @@ function Sky({ live }: { live: LiveCount | null }) {
         })}
         <g class="near"><circle cx="6" cy="232" r="42" /><circle cx="72" cy="238" r="44" /><circle cx="142" cy="236" r="38" /><circle cx="214" cy="240" r="46" /><circle cx="292" cy="236" r="42" /><circle cx="356" cy="234" r="44" /></g>
       </svg>
-      <p class="live">{live?.feed ? (live.total ? feed : 'Loading…') : live ? 'Not filtered' : PHONE ? 'Loading…' : 'Open Twitter'}</p>
+      <p class="live">{words ?? (live?.feed ? (live.total ? feed : 'Loading…') : live ? 'Not filtered' : PHONE ? 'Loading…' : 'Open or refresh X')}</p>
     </header>
   );
 }
@@ -194,6 +194,32 @@ function Slider(p: {
   );
 }
 
+const POLICY = 'https://github.com/sunny-dubey/social-cockpit/blob/main/PRIVACY.md';
+/** Shown before anything is read. Chrome's store asks for this. */
+function Welcome() {
+  return (
+    <>
+      <Sky live={null} words="Welcome" />
+      <main class="welcome">
+        <h2>Before you start</h2>
+        <p>To filter your feed, Social Cockpit reads the posts, accounts and like counts X loads, and your username.</p>
+        <p>This stays on your device. Nothing is sent to us or anyone else.</p>
+        <button type="button" onClick={() => void agree()}>Turn on filtering</button>
+        <a href={POLICY} target="_blank" rel="noreferrer">Privacy policy</a>
+      </main>
+    </>
+  );
+}
+
+function Start() {
+  const [agreed, setAgreed] = useState<boolean | null>(null);
+  useEffect(() => {
+    onAgreed(() => setAgreed(true));
+    void hasAgreed().then((yes) => setAgreed((now) => now || yes));
+  }, []);
+  return agreed === null ? null : agreed ? <App /> : <Welcome />;
+}
+
 function App() {
   const [range, setRange] = useState<Range | null>(null);
   const live = useLiveCount();
@@ -260,4 +286,4 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById('app')!);
+render(PHONE ? <App /> : <Start />, document.getElementById('app')!);

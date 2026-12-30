@@ -46,6 +46,7 @@ const SLOWEST_NUDGE_MS = 30_000;
 // After a pause for loading a lot at once, go on by itself if you are still waiting for posts.
 const REST_MS = 30_000;
 const OPEN_NEW_EVERY_MS = 3_000;
+const NEAR_TOP = 100;
 const NEAR_END_SCREENS = 1.75; // X's own number
 // The sky needs this much empty feed. With less, X's own loading sign is enough.
 const MIN_ROOM = 150;
@@ -53,11 +54,15 @@ const MIN_ROOM = 150;
 const PHONE_BAR = 60;
 // X first puts a new row far down the page, and moves it up a moment later. The sky waits for that.
 const ROOM_STAYS_MS = 400;
+// The screen can be empty with the next post waiting below it. A moment of that is normal while you scroll fast.
+const BLANK_MS = 150;
 // X moves its rows over several frames after posts change.
 const HOLD_MS = 600;
 // X also moves rows without changing anything we listen for. While the sky shows, or you scroll, look this often, so the
 // sky neither covers posts that arrive nor comes late to an empty screen.
 const LOOK_AGAIN_MS = 100;
+// After you change a filter, "Updating…" stays this long if no post shows yet, so the sky does not flash before the first one.
+const SETTLE_MS = 500;
 // Working out the tip goes through every post met, which adds up on a long scroll.
 const TIP_EVERY_MS = 1_000;
 const RETURN_WINDOW_MS = 8_000;
@@ -135,6 +140,7 @@ export default defineContentScript({
       tip = undefined;
       missed = searchSince = searchShown = roomSince = bubbleFrom = nudges = pausedAt = 0;
       skyUp = false;
+      settleUntil = blankSince = 0;
       pacer.reset();
     };
 
@@ -142,28 +148,47 @@ export default defineContentScript({
     let bubbleFrom = 0;
     let skyUp = false; // the looking message is showing as the sky
     let lastRoom: { at: number; room: Room } | undefined;
+    let blankSince = 0; // 0 while a row is on the screen
+    let settleUntil = 0; // when "Updating…" gives way to the sky
+    let updatingSky = false; // the sky was up when you changed a filter, so it stays
+    // A row being stretched still ends where its post does.
+    const end = (row: Element) => ((row.hasAttribute(STRETCH) && row.firstElementChild) || row).getBoundingClientRect().bottom;
+    /** Whether a row with something in it, such as a post or accounts to follow, is in this part of the screen. */
+    const isTaken = (rows: Element[], top: number, bottom: number) =>
+      rows.some((row) => {
+        if (row.hasAttribute(HIDDEN)) return false;
+        const box = row.getBoundingClientRect();
+        return box.height > 0 && box.top < bottom - 1 && end(row) > top + 1 && !!row.querySelector('a, button, [role="article"]');
+      });
     /** The empty part of the feed below the last post that shows, if there is enough of it. Only in X's rebuilt layout. */
     const findRoom = (placeholder = findPlaceholder(document)): Room | null => {
       const list = placeholder ?? document.querySelector(`li[${HIDDEN}]`)?.parentElement;
       if (!metFeed || !list) return null;
       const { left, width, top: start } = list.getBoundingClientRect();
-      // A row being stretched still ends where its post does.
-      const end = (row: Element) => ((row.hasAttribute(STRETCH) && row.firstElementChild) || row).getBoundingClientRect().bottom;
-      const last = placeholder ? start : [...list.children].reduce((low, row) => (row.hasAttribute(HIDDEN) ? low : Math.max(low, end(row))), start);
+      const rows = placeholder ? [] : [...list.children].filter((row) => !row.hasAttribute(HIDDEN));
+      const last = rows.reduce((low, row) => Math.max(low, end(row)), start);
       const tabs = Math.max(document.querySelector('[role="tablist"]')?.getBoundingClientRect().bottom ?? 0, 0);
       // Scrolled past the last post, the whole screen is empty, so the room starts right under the tabs.
-      const top = Math.max(last, tabs);
       const now = performance.now();
-      const height = innerHeight - (innerWidth < PHONE_WIDTH ? PHONE_BAR : 0) - top;
+      const bottom = innerHeight - (innerWidth < PHONE_WIDTH ? PHONE_BAR : 0);
+      const blank = !placeholder && !pacer.paused() && !rows.some((row) => {
+        const box = row.getBoundingClientRect();
+        return box.height > 0 && box.bottom > tabs && box.top < bottom;
+      });
+      blankSince = blank ? blankSince || now : 0;
+      // The next post can wait below the screen while you scroll. The sky fills the screen until it comes into view, and does not blink.
+      const fill = blank && ((!!lastRoom && now - lastRoom.at < ROOM_STAYS_MS) || now - blankSince >= BLANK_MS);
+      const top = Math.max(fill ? start : last, tabs);
+      const height = bottom - top;
       const fits = height >= MIN_ROOM;
       if (!fits && (!lastRoom || now - lastRoom.at >= ROOM_STAYS_MS)) return null;
       // Menus and windows open over the feed. Checked last, because looking for one searches the whole page.
       if (document.querySelector('[role="dialog"], [role="menu"]')) return null;
       if (fits) lastRoom = { at: now, room: { left, top, width, height } };
       if (!lastRoom || now - lastRoom.at >= ROOM_STAYS_MS) return null;
-      // A post has taken the place already.
+      // Something has taken the place already.
       const { room } = lastRoom;
-      if (lastRoom.at !== now && inView().some(({ box }) => box.bottom > room.top + 1 && box.top < room.top + room.height)) lastRoom = undefined;
+      if (lastRoom.at !== now && isTaken(rows, room.top, room.top + room.height)) lastRoom = undefined;
       return lastRoom ? room : null;
     };
     const currentTip = () => {
@@ -178,13 +203,15 @@ export default defineContentScript({
       if (!metFeed) return null;
       if (placeholder) return space && { kind: 'loading' };
       if (!ready) return null;
-      if (updating) return { kind: 'updating' };
+      if (updating) return { kind: 'updating', sky: updatingSky };
+      if (Date.now() < settleUntil && !inView().length) return { kind: 'updating', sky: false };
       const counts = { found: shownCount, checked: met.size };
       const room = !!space;
-      if (pacer.paused() && !room) return { kind: 'paused', ...counts, tip: currentTip() };
+      // Near the top it goes on by itself. Further down it waits for the button.
+      if (pacer.paused()) return room && scrollY <= NEAR_TOP ? { kind: 'resting', tip: currentTip() } : { kind: 'paused', ...counts, tip: currentTip() };
       if (!shownCount && met.size >= EMPTY_AFTER) return { kind: 'empty', checked: met.size, tip: currentTip() };
       const now = Date.now();
-      if (room && (pacer.paused() || nudges >= FAST_NUDGES)) {
+      if (room && nudges >= FAST_NUDGES) {
         // Say how it is going, unless most posts fit and this is simply the end of the feed.
         return shownCount * 5 < met.size ? { kind: 'few', ...counts, tip: currentTip() } : null;
       }
@@ -255,6 +282,19 @@ export default defineContentScript({
     });
     const notice = createNotice(lookForMore, findRoom);
     let noticeTimer: number | undefined;
+    let skyFrame = 0;
+    /** Looks at every frame while the sky shows, so it is gone before anything under it is drawn. This only measures X's few rows. */
+    const watchSky = () => {
+      cancelAnimationFrame(skyFrame);
+      const list = document.querySelector(`li[${HIDDEN}]`)?.parentElement;
+      if (!list || ctx.isInvalid) return;
+      skyFrame = requestAnimationFrame(() => {
+        const sky = notice.sky();
+        if (!sky) return;
+        if (isTaken([...list.children], sky.top, sky.bottom)) updateNotice();
+        else watchSky();
+      });
+    };
     const updateNotice = () => {
       // Measuring makes the browser lay out the page, so do it once and share the answer.
       const placeholder = metFeed && findPlaceholder(document);
@@ -262,7 +302,8 @@ export default defineContentScript({
       notice.show(currentNotice(placeholder, room), room);
       clearTimeout(noticeTimer);
       noticeTimer = undefined;
-      if (room) noticeTimer = ctx.setTimeout(updateNotice, LOOK_AGAIN_MS);
+      if (notice.sky()) watchSky();
+      if (room || blankSince || Date.now() < settleUntil) noticeTimer = ctx.setTimeout(updateNotice, LOOK_AGAIN_MS);
       else if (searchSince || searchShown) noticeTimer = ctx.setTimeout(updateNotice, 250);
     };
 
@@ -340,7 +381,7 @@ export default defineContentScript({
     const goOn = () => {
       const now = Date.now();
       pausedAt = pacer.paused() ? pausedAt || now : 0;
-      if (updating || !findRoom() || scrollY > 100) return;
+      if (updating || !findRoom() || scrollY > NEAR_TOP) return;
       if (pausedAt && now - pausedAt >= REST_MS) return lookForMore();
       const button = pausedAt || now - lastOpened < OPEN_NEW_EVERY_MS ? null : findNewPosts(document);
       if (!button) return;
@@ -441,6 +482,7 @@ export default defineContentScript({
       const reading = scrollY > innerHeight ? inView().map(({ id }) => id) : [];
       holdPlace(() => {
         startOver();
+        if (!updatingSky) settleUntil = Date.now() + SETTLE_MS;
         scan();
       });
       // Far down, with nothing left of what you were reading, there would only be a gap. The first posts that fit are at the top.
@@ -456,6 +498,7 @@ export default defineContentScript({
       next = changed;
       if (!ready) return; // applied once the first settings are in
       // The old settings stay in force until all posts can change together.
+      if (!updating) updatingSky = !!notice.sky();
       updating = true;
       if (metFeed) document.documentElement.setAttribute(BUSY, '');
       updateNotice();

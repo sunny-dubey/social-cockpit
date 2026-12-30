@@ -46,7 +46,7 @@ Strict filters can hide nearly everything. Social Cockpit then keeps looking whi
 
 - It gets X to load more, and opens the new posts X holds behind its "Show posts" button.
 - A sky on the feed shows that it is looking, and suggests which filter to loosen.
-- After about 300 hidden posts in a minute it rests for 30 seconds, so X isn't overloaded. If you are partway down a full feed, it waits for you to press **Look for more**.
+- After about 300 hidden posts in a minute it takes a short break of 30 seconds, so X isn't overloaded, and says so. If you are partway down the feed, it waits for you to press **Look for more**.
 - When X runs out of posts, it asks again more slowly, up to every 30 seconds.
 
 ## Good to know

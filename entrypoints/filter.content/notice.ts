@@ -2,10 +2,11 @@ import { findNewPosts } from '../../lib/x-adapter';
 
 export type Notice =
   | { kind: 'loading' }
-  | { kind: 'updating' }
+  | { kind: 'updating'; sky: boolean }
   | { kind: 'searching'; sky: boolean } // as the sky, or as the bubble. It never changes from one to the other
   | { kind: 'empty'; checked: number; tip: string }
   | { kind: 'few'; found: number; checked: number; tip: string } // still looking
+  | { kind: 'resting'; tip: string } // goes on by itself
   | { kind: 'paused'; found: number; checked: number; tip: string };
 
 /** The empty part of the feed, below the last post that shows. */
@@ -15,6 +16,8 @@ const BIRD = 'M-12-3Q-5-9 0 0 5-9 12-3 5-4 0 4-5-4-12-3Z';
 const BIRDS = 20;
 const SKY_HEIGHT = 200;
 const BUBBLE_HEIGHT = 40;
+/** A sky that comes back within this time was only away for a moment, so it does not fade in again. */
+const SAME_SKY_MS = 1_000;
 /** Up to this width, X's feed fills the screen. */
 export const PHONE_WIDTH = 500;
 /** On the page while the sky shows, so X's own loading sign does not cover its words. */
@@ -50,6 +53,7 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 .sky { z-index: 0; transform: none; transition: none; /* it must be gone the moment posts take its place */ align-items: flex-start; justify-content: space-between; max-width: none; padding: 16px 20px; border-radius: 0; overflow: hidden;
   background: linear-gradient(#075a9e, #1d9bf0 82%); color: #fff; box-shadow: none; font-size: 16px; pointer-events: none; animation: arrive 0.3s ease-out; }
+.sky.back { animation: none; }
 .sky .pill { display: none; }
 .sky .scene { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 .sky span, .sky button { position: relative; }
@@ -72,6 +76,7 @@ function say(notice: Notice): string {
   if (notice.kind === 'loading') return 'Loading…';
   if (notice.kind === 'updating') return 'Updating…';
   if (notice.kind === 'searching') return 'Looking…';
+  if (notice.kind === 'resting') return `Taking a short break. ${notice.tip}`;
   if (notice.kind === 'empty') return `None of ${n(notice.checked)} posts fit. ${notice.tip}`;
   const { found, checked, tip } = notice;
   return `${!found ? 'None' : found * 5 < checked ? `Only ${n(found)}` : n(found)} of ${n(checked)} posts ${found === 1 ? 'fits' : 'fit'}. ${tip}`;
@@ -105,11 +110,16 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
   button.addEventListener('click', onMore);
 
   let current: Notice | null = null;
-  const isBubble = () => current?.kind === 'searching' && !current.sky;
+  const isBubble = () => (current?.kind === 'searching' || current?.kind === 'updating') && !current.sky;
+  const isSky = () => !box.hidden && box.classList.contains('sky');
+  let skyLeft = -Infinity;
   const put = (room: Room | null) => {
     if (!current) return;
+    const was = isSky();
     // The posts are here, so the sky's work is done.
     const done = current.kind === 'searching' && current.sky && !room;
+    if (was && (done || !room)) skyLeft = performance.now();
+    if (!was && room) box.classList.toggle('back', performance.now() - skyLeft < SAME_SKY_MS);
     if (box.hidden !== done) box.hidden = done;
     if (done) return document.documentElement.removeAttribute(SKY_SHOWN);
     box.classList.toggle('sky', !!room);
@@ -134,11 +144,14 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
     box.style.top = `${more?.height && more.bottom > top && more.top < top + BUBBLE_HEIGHT ? more.bottom + 8 : top}px`;
   };
   return {
+    /** Where the sky is, while it shows. */
+    sky: () => (isSky() ? box.getBoundingClientRect() : null),
     /** Measures again, for when the page scrolls or changes size. */
     place: () => { if (current) put(isBubble() ? null : findRoom()); },
     show(notice: Notice | null, room: Room | null) {
       if (!host.isConnected) document.documentElement.append(host);
       current = notice;
+      if (!notice && isSky()) skyLeft = performance.now();
       if (!notice) box.hidden ||= true;
       if (!notice) return document.documentElement.removeAttribute(SKY_SHOWN);
       const next = say(notice);
@@ -146,8 +159,8 @@ export function createNotice(onMore: () => void, findRoom: () => Room | null) {
       box.dataset.kind = notice.kind;
       const paused = notice.kind === 'paused';
       button.hidden = !paused;
-      box.classList.toggle('still', paused); // birds only fly while something is happening
-      bird.toggleAttribute('hidden', paused || notice.kind === 'empty' || notice.kind === 'few');
+      box.classList.toggle('still', paused || notice.kind === 'resting'); // birds only fly while something is happening
+      bird.toggleAttribute('hidden', paused || notice.kind === 'resting' || notice.kind === 'empty' || notice.kind === 'few');
       put(isBubble() ? null : room);
     },
     remove() {

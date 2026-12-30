@@ -794,6 +794,93 @@ test('the sky comes and goes quickly when only the place of the posts changes', 
   expect(await wait(false)).toBeLessThan(300);
 });
 
+/** Counts what happens on each frame while something is done: the sky over a post, and the sky coming, with or without its fade. */
+const watchSky = () => x.evaluate(() => {
+  const box = document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('.box') as HTMLElement;
+  const seen = ((window as any).seen = { over: 0, came: 0, faded: 0, words: [] as string[] });
+  let was = !box.hidden && box.classList.contains('sky');
+  const step = () => {
+    const is = !box.hidden && box.classList.contains('sky');
+    if (is && !was) { seen.came++; if (getComputedStyle(box).animationName !== 'none') seen.faded++; }
+    was = is;
+    const words = box.hidden ? '' : `${is ? 'sky' : 'bubble'}: ${box.querySelector('span')!.textContent}`;
+    if (seen.words.at(-1) !== words) seen.words.push(words);
+    const sky = box.getBoundingClientRect();
+    if (is && [...document.querySelectorAll('li:not([data-social-cockpit-hidden]) [role="article"]')].some((post) => {
+      const { top, bottom, height } = post.getBoundingClientRect();
+      return height > 0 && bottom > sky.top + 2 && top < sky.bottom - 2;
+    })) seen.over++;
+  };
+  // Changing the size of a box calls `step` after every animation callback, right before the frame is drawn: what you would see.
+  const pulse = document.createElement('i');
+  pulse.style.cssText = 'position:fixed;left:-9px;height:1px';
+  document.body.append(pulse);
+  new ResizeObserver(step).observe(pulse);
+  let odd = false;
+  const beat = () => { odd = !odd; pulse.style.width = odd ? '1px' : '2px'; requestAnimationFrame(beat); };
+  beat();
+});
+const seen = () => x.evaluate(() => (window as any).seen as { over: number; came: number; faded: number; words: string[] });
+
+test('the sky does not blink while the next post waits below the screen, and never covers it', async () => {
+  await openEndless(99);
+  const sky = x.locator('social-cockpit-notice .sky');
+  await expect(sky).toContainText('Looking…');
+  await x.evaluate(() => { document.body.style.minHeight = '9000px'; scrollTo(0, 3000); });
+  await expect.poll(async () => (await sky.boundingBox())?.y).toBe(0);
+  await watchSky();
+  // A post that fits is far below, as after a quick scroll, and then moves into view.
+  const place = (y: number) => x.evaluate((top) => {
+    const li = (document.getElementById('late') ?? document.createElement('li')) as HTMLElement;
+    li.id = 'late';
+    li.style.cssText = `position:absolute;width:100%;top:${top}px`;
+    if (!li.isConnected) {
+      li.innerHTML = '<article role="none"><div role="article" data-href="/e0x19/status/10019" style="height:150px"><a href="/e0x19">e0x19</a></div></article>';
+      document.getElementById('list')!.append(li);
+    }
+  }, y);
+  await place(6000);
+  await x.waitForTimeout(1_200); // longer than a gap is remembered
+  await expect(sky).toBeVisible();
+  expect((await seen()).came).toBe(0);
+  await place(3050);
+  await x.waitForTimeout(500);
+  expect((await seen()).over).toBe(0);
+  // The sky comes back without fading in again.
+  await place(6000);
+  await place(3050);
+  await place(6000);
+  await x.waitForTimeout(500);
+  await expect(sky).toBeVisible(); // never just an empty screen
+  // X's other boxes, such as accounts to follow, are not covered either.
+  const covered = await x.evaluate(async () => {
+    const li = document.createElement('li');
+    li.style.cssText = 'position:absolute;width:100%;top:3050px;height:120px';
+    li.innerHTML = '<a href="/someone">Someone to follow</a>';
+    document.getElementById('list')!.append(li);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const [box, row] = [document.querySelector('social-cockpit-notice')!.shadowRoot!.querySelector('.box')!.getBoundingClientRect(), li.getBoundingClientRect()];
+    return box.height > 0 && box.top < row.bottom - 2 && box.bottom > row.top + 2;
+  });
+  expect(covered).toBe(false);
+  expect(await seen()).toMatchObject({ over: 0, faded: 0 });
+});
+
+test('changing a filter goes from updating to posts without a flash of sky', async () => {
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: null } }));
+  await openEndless(1); // one post in twenty will fit
+  await expect(x.locator('#p10000')).toBeVisible();
+  await x.waitForTimeout(500);
+  await watchSky();
+  // Nothing fits at first, and a post that does comes a moment later.
+  await panel.evaluate(() => (globalThis as any).chrome.storage.local.set({ settings: { minFollowers: 300, maxFollowers: 800 } }));
+  await x.waitForTimeout(350);
+  const { came, words } = await seen();
+  expect(came).toBe(0);
+  expect(words).toContain('bubble: Updating…');
+  await expect(x.locator('social-cockpit-notice .sky')).toBeVisible({ timeout: 2_000 }); // still nothing, so it says it is looking
+});
+
 test('says how it is going when X runs dry, and keeps asking', async () => {
   test.setTimeout(60_000);
   await openEndless(2);
@@ -812,6 +899,7 @@ test('goes on by itself after a pause while you wait for posts', async () => {
   await x.waitForTimeout(4_000);
   const paused = await count();
   expect(paused).toBeLessThanOrEqual(440);
+  await expect(x.locator('social-cockpit-notice .sky.still')).toContainText('Taking a short break.');
   await expect(x.getByRole('button', { name: 'Look for more' })).toBeHidden();
   await expect.poll(count, { timeout: 40_000 }).toBeGreaterThan(paused);
 });

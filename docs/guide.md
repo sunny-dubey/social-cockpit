@@ -29,7 +29,9 @@ The birds in the panel are your latest posts: white ones are showing, faded ones
 
 ## Update
 
-**Chrome:** download the new zip, replace the contents of the folder you loaded, then press the reload arrow on the extension's card in `chrome://extensions`. Open X feeds refresh by themselves.
+**Chrome:** Chrome updates the extension by itself if you installed it from the [Chrome Web Store](https://chromewebstore.google.com/detail/social-cockpit/bkhjedhjmehoecmhlkmlcoiejaddacgl). Open X feeds refresh by themselves.
+
+If you loaded it from a folder before, install it from the store, then remove the old copy in `chrome://extensions` so that you don't run both. Your filters don't carry over, so set them again.
 
 **Android:** download the new `.apk` and open it. If you installed a version you built before 0.20.2 was released, uninstall it first, as the signing key has changed.
 

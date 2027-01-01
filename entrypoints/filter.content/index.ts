@@ -65,6 +65,8 @@ const LOOK_AGAIN_MS = 100;
 const SETTLE_MS = 500;
 // Working out the tip goes through every post met, which adds up on a long scroll.
 const TIP_EVERY_MS = 1_000;
+// When you open a post, X keeps the feed on the screen until the next page is ready. Hidden posts stay hidden that long.
+const LEAVE_MS = 2_000;
 const RETURN_WINDOW_MS = 8_000;
 const HEALTH_CHECK_MS = 5_000;
 const REFRESH_RETRY_MS = 1_000;
@@ -121,6 +123,8 @@ export default defineContentScript({
     let searchSince = 0;
     let searchShown = 0; // when the message appeared, 0 while it is away
     let metFeed: LiveCount['feed'] = null;
+    let leftAt = -Infinity; // when you last went from the feed to another page
+    const hiddenFor = new WeakMap<Element, ShownPost>(); // a post each hidden box was hidden for
 
     const howToHide = ({ id, handle }: ShownPost): How | null => {
       // Nothing shows until your settings are loaded, so a hidden post cannot flash by.
@@ -335,6 +339,10 @@ export default defineContentScript({
       const feed = currentFeed(location.pathname, document);
       if (feed !== metFeed) {
         startOver();
+        if (!feed && location.pathname !== '/home') {
+          leftAt = performance.now();
+          ctx.setTimeout(scan, LEAVE_MS + 50);
+        }
         lastRoom = undefined;
         metFeed = feed;
         document.documentElement.toggleAttribute(FEED, !!feed);
@@ -358,8 +366,10 @@ export default defineContentScript({
           else keep.add(shown.cell);
         }
         // In a thread, hide only the posts outside the range, unless all of them are.
-        for (const { cell, post, how } of failed) {
+        for (const { how, ...shown } of failed) {
+          const { cell, post } = shown;
           const target = keep.has(cell) ? post : cell;
+          hiddenFor.set(target, shown);
           if (hide.get(target) !== 'space') hide.set(target, how);
         }
         // X joins the posts of a thread with a line. Without its neighbor, a post would seem joined to an unrelated one.
@@ -375,11 +385,17 @@ export default defineContentScript({
           before = shown;
         }
       }
-      for (const el of document.querySelectorAll(`[${HIDDEN}]`)) if (!hide.has(el)) el.removeAttribute(HIDDEN);
+      const leaving = !feed && performance.now() - leftAt < LEAVE_MS;
+      /** Whether this is still the feed you are leaving, and not a box X now uses for the next page. */
+      const stays = (el: Element) => {
+        const shown = leaving && hiddenFor.get(el);
+        return !!shown && stillShows(shown);
+      };
+      for (const el of document.querySelectorAll(`[${HIDDEN}]`)) if (!hide.has(el) && !stays(el)) el.removeAttribute(HIDDEN);
       for (const [el, how] of hide) if (el.getAttribute(HIDDEN) !== how) el.setAttribute(HIDDEN, how);
-      for (const el of document.querySelectorAll(`[${LAST}]`)) if (!last.has(el)) el.removeAttribute(LAST);
+      for (const el of document.querySelectorAll(`[${LAST}]`)) if (!last.has(el) && !leaving) el.removeAttribute(LAST);
       for (const el of last) el.toggleAttribute(LAST, true);
-      for (const el of document.querySelectorAll(`[${REPLY_TO}]`)) if (!replyTo.has(el)) el.removeAttribute(REPLY_TO);
+      for (const el of document.querySelectorAll(`[${REPLY_TO}]`)) if (!replyTo.has(el) && !leaving) el.removeAttribute(REPLY_TO);
       for (const [el, words] of replyTo) if (el.getAttribute(REPLY_TO) !== words) el.setAttribute(REPLY_TO, words);
       updateNotice();
     };

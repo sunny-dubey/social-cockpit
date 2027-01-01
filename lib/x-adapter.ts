@@ -239,8 +239,8 @@ const FOR_YOU = 0;
 const FOLLOWING = 1;
 // X sometimes removes the tab bar for a moment, so remember which tab was open.
 let lastTab = FOR_YOU;
-// The composer and photos have their own address, but open over the page you were on.
-const OVERLAY = /^\/compose\/(post|tweet)(\/|$)|^\/\w+\/status\/\d+\/(photo|video)\/\d+/;
+// The composer, photos and videos have their own address, but open over the page you were on.
+const OVERLAY = /^\/compose\/(post|tweet)(\/|$)|^\/\w+\/status\/\d+\/((photo|video)\/\d+|mediaviewer(\/|$))/;
 let onHome = false;
 
 /** The home feed you are looking at. Lists and other pages are left alone. */

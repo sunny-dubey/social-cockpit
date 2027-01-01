@@ -228,7 +228,8 @@ const checks = [
     tap(at[0], at[1] + bar);
     await until('the search page', () => feed.run('location.pathname!=="/home"'));
     await until('filtering to stop', async () => (await count()).feed === null, 5_000);
-    ensure(!(await feed.run('document.querySelectorAll("[data-social-cockpit-hidden]").length')), 'posts are hidden there');
+    // Posts of the feed stay hidden until X has taken them away.
+    await until('hidden posts to be gone', () => feed.run('!document.querySelector("[data-social-cockpit-hidden]")'), 4_000);
     sh('input keyevent BACK');
     await until('the home feed', async () => (await feed.run('location.pathname')) === '/home' && (await count()).feed);
   }],

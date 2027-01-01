@@ -469,7 +469,7 @@ test('refreshes after an update once you are back on the feed without a draft', 
   await visible([101, 105], [102, 103, 104]);
 });
 
-test('keeps filtering behind the composer and photos, but not inside them', async () => {
+test('keeps filtering behind the composer, photos and videos, but not inside them', async () => {
   const go = (path: string) => x.evaluate((to) => {
     history.pushState({}, '', to);
     document.body.append(document.createElement('i'));
@@ -482,7 +482,7 @@ test('keeps filtering behind the composer and photos, but not inside them', asyn
     reply.removeAttribute('data-social-cockpit-hidden');
     document.querySelector('#window')!.append(reply);
   });
-  for (const path of ['/compose/post', '/home', '/goodfit/status/101/photo/1']) {
+  for (const path of ['/compose/post', '/home', '/goodfit/status/101/photo/1', '/home', '/goodfit/status/101/mediaviewer']) {
     await go(path);
     await x.waitForTimeout(300);
     await visible([101, 105], [102, 103, 104]);
@@ -493,6 +493,25 @@ test('keeps filtering behind the composer and photos, but not inside them', asyn
   await visible([101, 102, 103, 104, 105], []);
   await go('/goodfit/status/101/photo/1');
   await x.waitForTimeout(300);
+  await visible([101, 102, 103, 104, 105], []);
+});
+
+test('hidden posts do not flash by while X opens a post', async () => {
+  await visible([101, 105], [102, 103, 104]);
+  const during = await x.evaluate(async () => {
+    const hidden = (id: number) => !!document.querySelector(`#p${id}`)!.closest('[data-social-cockpit-hidden]');
+    history.pushState({}, '', '/goodfit/status/101');
+    document.body.append(document.createElement('i'));
+    await new Promise((done) => setTimeout(done, 300));
+    const kept = [102, 103, 104].map(hidden);
+    // X uses one of the boxes for a post on the next page.
+    const box = document.querySelector('#p102')!;
+    for (const a of box.querySelectorAll('a[href*="/status/"]')) a.setAttribute('href', '/someone/status/999');
+    await new Promise((done) => setTimeout(done, 100));
+    return { kept, reused: hidden(102), other: hidden(103) };
+  });
+  expect(during).toEqual({ kept: [true, true, true], reused: false, other: true });
+  // If the posts are still there later, they belong to the new page.
   await visible([101, 102, 103, 104, 105], []);
 });
 
